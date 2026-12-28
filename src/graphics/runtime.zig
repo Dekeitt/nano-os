@@ -53,11 +53,11 @@ pub fn run() !void {
     if (cpu.nano_translate_user_read(base) & 1 == 0 or cpu.nano_translate_user_write(base) & 1 == 0)
         return error.GraphicsMmioUser;
     const initial = physical.allocator.free_pages;
-    const fb = physical.allocator.allocateRun(page_count) orelse return error.GraphicsNoRam;
+    const fb = physical.allocateRun(page_count) orelse return error.GraphicsNoRam;
     // Si GPU no llegó a poseer DMA, liberar normalmente; después, solo tras reset.
     var dma_safe = true;
     var fb_owned = true;
-    defer if (dma_safe and fb_owned) physical.allocator.freeRun(fb, page_count) catch unreachable;
+    defer if (dma_safe and fb_owned) physical.freeRun(fb, page_count) catch unreachable;
     const queue = physical.allocator.allocate() orelse return error.GraphicsNoRam;
     var queue_owned = true;
     defer if (dma_safe and queue_owned) physical.allocator.free(queue) catch unreachable;
@@ -105,7 +105,7 @@ pub fn run() !void {
     @memset(memory, 0);
     try physical.allocator.free(queue);
     queue_owned = false;
-    try physical.allocator.freeRun(fb, page_count);
+    try physical.freeRun(fb, page_count);
     fb_owned = false;
     if (physical.allocator.free_pages != initial) return error.GraphicsLeak;
     for (0..page_count) |i| {

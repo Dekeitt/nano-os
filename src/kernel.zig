@@ -46,6 +46,7 @@ export fn kernel_main(exception_level: u64) callconv(.c) noreturn {
     }
 
     physical.init() catch |err| bootError(@errorName(err));
+    if (options.pmm_benchmark) @import("memory/pmm_benchmark.zig").run(physical.allocator.total_pages, options.pmm_run_words) catch |err| bootError(@errorName(err));
     if (options.probes) physical.probe() catch |err| bootError(@errorName(err));
     virtual.init(options.probes) catch |err| bootError(@errorName(err));
     heap.init() catch |err| bootError(@errorName(err));

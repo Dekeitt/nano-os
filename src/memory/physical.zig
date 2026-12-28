@@ -17,6 +17,14 @@ extern var __kernel_end: u8;
 pub var virtio_routes: fdt.VirtioRoutes = undefined;
 pub var allocator: pmm.Allocator = undefined;
 
+pub fn allocateRun(count: usize) ?u64 {
+    return allocator.allocateRunWith(count, options.pmm_run_words, false, undefined);
+}
+
+pub fn freeRun(addr: u64, count: usize) !void {
+    return allocator.freeRunWith(addr, count, options.pmm_run_words, false, undefined);
+}
+
 pub fn init() !void {
     const start = @intFromPtr(&__kernel_start);
     const end = @intFromPtr(&__kernel_end);

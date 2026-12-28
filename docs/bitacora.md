@@ -518,6 +518,35 @@ Implementación experimental de dos contextos EL0 y un grant fijo revocable. Per
   y errores/rollback sin nueva estructura ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)).
 
 
+## H25 — PMM contiguo: V1 rechazada y V2 aceptada
+
+- CI #153: 90/90 Zig, 52 Python, 126/126 pasos por modo, 30 sesiones
+  (270 capturas) y regresiones completas. V1 por runs CTZ mejora
+  densidad, pero Small fragmentado 30,051→65,042 μs y fallo
+  29,574→66,114 μs. No integrar V1. [Datos V1](benchmarks/h25-pmm-runs-v1.json).
+- V2: prefijo CTZ y sufijo CLZ, ventanas AND para runs interiores;
+  no recorrer alternancias incluso en fragmentación. First-fit,
+  regiones separadas, hint, primer error y atomicidad intactos.
+  Validación de todas las palabras antes de mutar; máscaras por palabra.
+- [CI #161](https://github.com/Dekeitt/nano-os/actions/runs/52363351775):
+  91/91 Zig, 52/52 Python, 126/126 pasos por modo, 30 sesiones/270
+  capturas, FAT16 esperado, 104 páginas dinámicas, 7 mesas, 255 páginas
+  netas H23 en todos los pares A/B del propio H25.
+- Small 32 MiB allocateRun(76): dense 29,971→1,983 μs, fragmented
+  33,891→1,993 μs, fallo 32,511→2,234 μs. Búsqueda 8192→128
+  consultas en fallo. Mejoras en tamaños 8/32/64 Small, 32/64 Debug.
+  Caso early/1 no mejora (sensible a calentamiento del código); no
+  cambia allocate() de página individual.
+- Mínimo Small 25120/41496 B igual; persistente ELF 127600 B,
+  PT_LOAD 152164 B (+196 B H24), 39 páginas estáticas; 8 MiB mantienen
+  2001 restauradas/1897 libres activas. Gfx ELF +4096 B, PT_LOAD +176 B.
+  Debug persistente 1684440/459476 B, 113 páginas frente a 112 H24.
+  Sin nuevo estado del PMM. Sin prueba de latencia global mejorada,
+  ni hardware físico. [Informe](25-pmm-runs.md), [datos V2](benchmarks/h25-pmm-runs-v2.json).
+- Detectado H26 independiente, CI #152 verde, misma base H24, cinco
+  archivos coincidentes en ramas. Se preserva. H27: integrar ambas,
+  revisar ADR/flags y reproducir perfil global ([issue #27](https://github.com/Dekeitt/nano-os/issues/27)).
+
 ## H26 — Auditoría de rutas calientes
 
 - Perfil de instrucciones de invitado del sistema completo (plugin TCG,
@@ -542,4 +571,15 @@ Implementación experimental de dos contextos EL0 y un grant fijo revocable. Per
 - El paso de CI de consola usaba `| tee` sin `pipefail`: un fallo habría
   quedado oculto. #152 midió bien, pero no podía fallar por esa prueba;
   corregido con `shell: bash`.
-- H25 pierde prioridad: allocateRun/freeRun no aparecen en los perfiles.
+- En el perfil H26, allocateRun/freeRun no aparecen entre las funciones dominantes; H25 V2 mejora las asignaciones contiguas bajo presión, no necesariamente el arranque.
+
+## H27 — Integración H25/H26 (candidato)
+
+- Fusión de las dos ramas sobre H24, manteniendo ambos historiales y
+  configuración H26 de mem.S. ADR H26 conserva 0026; H25 pasa a 0027.
+- CI ampliada con cuatro repeticiones normales PMM y tres pares TCG
+  en configuración H26 constante; no se retiran pruebas anteriores.
+- Revisión estática de las copias protegidas conserva validación
+  completa antes de copiar, permisos, traducción y alias físico.
+- 54 pruebas Python locales correctas. Compilación y rendimiento
+  conjuntos pendientes; [plan y metodología](27-integration.md).

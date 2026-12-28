@@ -12,7 +12,7 @@ jobs:
   boot:
     name: Zig 0.15.2 / QEMU virt
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -39,6 +39,18 @@ jobs:
         run: zig build test --summary all
       - name: Comprobar también el modo Debug
         run: zig build test -Doptimize=Debug --summary all
+
+      - name: PMM contiguo A/B (QEMU TCG)
+        run: |
+          for mode in ReleaseSmall Debug; do
+            for words in false true; do
+              for bench in false true; do
+                zig build persistent-image -Doptimize="$mode" -Dpmm-run-words="$words" -Dpmm-benchmark="$bench" --prefix "$RUNNER_TEMP/nano-pmm-$mode-$words-$bench"
+              done
+            done
+            if [ "$mode" = ReleaseSmall ]; then memory="8 32 64"; else memory="32 64"; fi
+            python3 tests/pmm_run_performance.py --page "$RUNNER_TEMP/nano-pmm-$mode-false-true/bin/nano-persistent.elf" --word "$RUNNER_TEMP/nano-pmm-$mode-true-true/bin/nano-persistent.elf" --page-normal "$RUNNER_TEMP/nano-pmm-$mode-false-false/bin/nano-persistent.elf" --word-normal "$RUNNER_TEMP/nano-pmm-$mode-true-false/bin/nano-persistent.elf" --label "$mode" --memory $memory --normal-repeats 4
+          done
 
       - name: Arranque factorial 2x2 y auditoría de stores AArch64 (QEMU TCG)
         run: |
@@ -83,6 +95,20 @@ jobs:
             zig build persistent-image -Dsymbols=true -Dmem-asm="$asm" --prefix "$RUNNER_TEMP/nano-profile-$asm"
             echo "mem-asm=$asm" | tee -a "$GITHUB_STEP_SUMMARY"
             python3 tests/tcg_profile.py "$RUNNER_TEMP/nano-profile-$asm/bin/nano-persistent.elf" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Perfil integrado PMM A/B (QEMU TCG)
+        shell: bash
+        run: |
+          for words in false true; do
+            zig build persistent-image -Dsymbols=true -Dmem-asm=true -Dboot-scrub-words=false -Dpmm-run-words="$words" --prefix "$RUNNER_TEMP/nano-profile-pmm-$words"
+          done
+          for repeat in 0 1 2; do
+            if [ "$repeat" = 1 ]; then order="true false"; else order="false true"; fi
+            for words in $order; do
+              echo "H27 PROFILE PMM words=$words rep=$repeat" | tee -a "$GITHUB_STEP_SUMMARY"
+              python3 tests/tcg_profile.py "$RUNNER_TEMP/nano-profile-pmm-$words/bin/nano-persistent.elf" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
           done
 
       - name: Latencia de entrada A/B (QEMU TCG)
