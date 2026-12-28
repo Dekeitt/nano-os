@@ -1,6 +1,6 @@
 # H25 — Tramos contiguos del PMM
 
-Estado: candidato implementado; pendiente de CI y decisión de adopción.
+Estado: V1 funcionalmente verificada en CI #153, no adoptada por regresión de fragmentación Small. V2 pendiente de CI y decisión de adopción.
 H24 aceleró la consulta de reservas de la MMU. En ejecución, AllocateRun
 y FreeRun de H24 recorrían una página por vez. La carga gráfica requiere
 memoria física contigua para el framebuffer/DMA, y el scheduler para
@@ -14,10 +14,15 @@ memoria adicional, no se añade otro bitmap, caché ni lista de tamaños.
 
 1. Por cada región física ordenada, examinar solo su intervalo lógico.
    Leer una palabra u64 y desplazar los bits anteriores al tramo.
-2. `@ctz(busy)` obtiene el prefijo libre y `@ctz(~busy)` el ocupado.
-   Limitar cada cantidad al final de la región/palabra. Acumular la
-   longitud libre a través de palabras, nunca a través de regiones.
-   Si se llega a count, devolver exactamente el primer índice.
+2. V1 recorría runs de ceros/unos mediante CTZ; se rechaza por
+   fragmentación adversa en Small. V2 obtiene el prefijo libre con
+   CTZ, que puede completar el sufijo de la palabra anterior. Si el
+   tramo puede caber dentro de la palabra, usar AND de ventanas
+   desplazadas para detectar inicios de runs: duplicar ancho
+   comprobado y cubrir el resto con una última ventana solapada.
+   Para count > 64 omitir búsqueda interior. CLZ del ocupado más
+   alto calcula el sufijo. Todas las operaciones limitadas a la
+   palabra/región y first-fit exacto; sin recorrer alternancias.
 3. Tras encontrar un tramo completo, actualizar el bitmap usado con
    máscaras por palabra (una RMW por palabra). Mantener free_pages y
    no usar hint como límite de búsqueda contigua.
@@ -58,8 +63,8 @@ Tiempo por allocateRun/freeRun (incluye lecturas del contador,
 sin setup, impresión, ni contadores). El caso fail no libera.
 Consultas de búsqueda: lecturas lógicas de `used`. Validación: lecturas
 lógicas de `reserved` y `used`. Updates: RMW de `used`, no bytes/ciclos.
-No afirmar coste 64x menor: en alternancia el backend por palabras
-también debe recorrer los runs internos. Usar muestras, no promediar
+No afirmar coste 64x menor: la V1 también recorría los runs internos
+y resultó más lenta en alternancia. V2 evita ese recorrido. Usar muestras, no promediar
 escenarios heterogéneos como si representaran una carga real.
 
 La CI ejecuta además la misma carga persistente sin instrumentación
@@ -76,8 +81,9 @@ orientativo (pocas repeticiones); no es medición de placa ARM ni energía.
 Nativas: patrones exhaustivos de 8 bits atravesando palabra (256 × 10
 longitudes), reservas de un byte, regiones adyacentes/dispersas, casos
 inválidos, precedencia de errores, asignación individual entre tramos,
-4096 operaciones de estado determinista. Comparar ambos bitmaps,
-contador y hint tras cada operación incluyendo fallos. El parser host
+4096 operaciones de estado determinista. V2 añade 256 patrones de
+palabras por todas las longitudes de una región de 151 páginas.
+Comparar ambos bitmaps, contador y hint tras cada operación incluyendo fallos. El parser host
 verifica los recuentos analíticos, dirección first-fit, frecuencias,
 repeticiones y que el escritorio real recupera recursos y disco.
 
@@ -93,3 +99,41 @@ python3 tests/pmm_run_performance.py --page /tmp/nano-pmm-false-true/bin/nano-pe
 
 Local: 52 Python superadas; Zig/QEMU no disponibles aquí. CI remota
 decidirá el resultado, tamaño y si activar el candidato.
+
+
+## V1: resultados de CI #153 y decisión de no promover
+
+[CI #153](https://github.com/Dekeitt/nano-os/actions/runs/52361061820),
+commit `24109854fd1459aa2b941efc0f1eec05aa51e065`, 90/90 Zig,
+52 Python, 126/126 pasos en ambos modos, todas las regresiones.
+30 sesiones (270 capturas), disco íntegro y 104 páginas dinámicas
+recuperadas. [Muestras V1](benchmarks/h25-pmm-runs-v1.json).
+
+Mediana de allocateRun, microsegundos por operación, 32 MiB Small,
+dos sesiones por variante. La medida incluye lectura de CNTPCT.
+| Escenario | Páginas | Consultas por página → palabra | Referencia | V1 |
+|---|---:|---:|---:|---:|
+| early | 76 | 76 → 2 | 0,819 | 0,140 |
+| cross | 76 | 139 → 3 | 1,208 | 0,365 |
+| dense | 76 | 8143 → 128 | 27,521 | 3,008 |
+| fragmented | 2 | 8065 → 127 | 28,423 | 67,353 |
+| fragmented | 76 | 8139 → 128 | 30,051 | 65,042 |
+| fail | 76 | 8192 → 128 | 29,574 | 66,114 |
+
+Mejoras claras en tramos largos contiguos y densos; **rechazar V1 por
+regresión de 2,1–2,4x en Small fragmentado/fallo** en 8/32/64 MiB.
+Debug no mostró esa regresión, pero no fragmentar la implementación
+por modo sin intentar una solución común. Liberación cross, Small
+32 MiB 0,744→0,205 μs. La huella normal Small mantiene 127600 B ELF
+y 39 páginas; PT_LOAD 151968→152200 B (+232 B). Mínimo 25120/41496 B
+intacto. Debug normal 1681968/457540→1684120/459124 B y **113
+páginas** en ambas variantes; H24 normal tenía 112. El refactor
+conservador también cruzó un límite de página Debug. No se afirma
+mejora de latencia de escritorio; una sola sesión normal por RAM.
+No promocionar los binarios V1 a main; medir V2 y revisar huella.
+
+V2: ventanas AND, prefijo/sufijo, sin bucle por runs internos. Modelo
+Python de 120.000 búsquedas coincidentes; pendiente de ejecución Zig/QEMU.
+H26 independiente en [issue #26](https://github.com/Dekeitt/nano-os/issues/26)
+introduce cambios de rutas calientes en su propia rama. No mezclar hasta
+verificar H25; coordinar en [H27](https://github.com/Dekeitt/nano-os/issues/27).

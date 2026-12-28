@@ -43,7 +43,9 @@ La placa física queda por acordar.
 | 22 Espera de GPU | Sondeo/IRQ con plazo, preservar píxeles, fences, protección DMA y huella dinámica | Verificado en [CI #129](https://github.com/Dekeitt/nano-os/actions/runs/52254179756) y [CI #130](https://github.com/Dekeitt/nano-os/actions/runs/52300076698), 8/32/64 MiB Small y 32/64 MiB Debug |
 | 23 Memoria de arranque | Auditar vida del DTB, recuperar hueco reclamable, preservar reservas reales, guardas y W^X, medir ganancia neta | Verificado en [CI #138](https://github.com/Dekeitt/nano-os/actions/runs/52309748318): 255 páginas netas, 20 sesiones A/B |
 | 24 Arranque rápido | Medir saneado por palabra y consultas de mapa por bitmap, conservar huella y permisos | Verificado en [CI #147](https://github.com/Dekeitt/nano-os/actions/runs/52353379564), 40 sesiones factoriales y regresión H23 |
-| 25 PMM contiguo | Optimizar allocateRun/freeRun por palabra, conservar first-fit, atomicidad y huella | Candidato implementado, pendiente de CI ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)) |
+| 25 PMM contiguo | Optimizar allocateRun/freeRun por palabra, conservar first-fit, atomicidad y huella | V1 CI #153 verde, no adoptada; V2 pendiente de CI ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)) |
+| 26 Auditoría de rutas calientes | Revisar el perfil global y cambios de memoria/CPU | Rama independiente, [issue #26](https://github.com/Dekeitt/nano-os/issues/26) |
+| 27 Integración | Unir H25/H26 sin duplicar, repetir CI y rendimiento | Propuesto ([issue #27](https://github.com/Dekeitt/nano-os/issues/27)) |
 
 ## Portabilidad
 

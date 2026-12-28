@@ -238,21 +238,37 @@ pub const Allocator = struct {
             while (index < end) {
                 // No se atraviesa el límite de región, aun si dos regiones
                 // son físicamente adyacentes o comparten palabra lógica.
-                const stop = index + chunkLength(index, end);
-                var busy = self.used[index / 64] >> @as(u6, @intCast(index % 64));
+                const n = chunkLength(index, end);
+                const mask = wordMask(0, n);
+                const busy = (self.used[index / 64] >> @as(u6, @intCast(index % 64))) & mask;
                 if (measure) checks.search += 1;
-                while (index < stop) {
-                    const zeros = @min(stop - index, @as(usize, @ctz(busy)));
-                    if (length + zeros >= count) return index - length;
-                    length += zeros;
-                    index += zeros;
-                    if (index == stop) break;
-                    busy >>= @as(u6, @intCast(zeros)); // zeros < 64 aquí
-                    const ones = @min(stop - index, @as(usize, @ctz(~busy)));
-                    length = 0;
-                    index += ones;
-                    if (index < stop) busy >>= @as(u6, @intCast(ones));
+
+                // Primero el prefijo, que puede completar el sufijo de la
+                // palabra anterior. Un tramo >64 nunca nace y termina aquí.
+                const prefix = @min(n, @as(usize, @ctz(busy)));
+                if (length + prefix >= count) return index - length;
+                if (prefix == n) {
+                    length += n;
+                } else {
+                    if (count <= n) {
+                        // Marcar los posibles inicios de un run libre sin
+                        // recorrer cada alternancia de bits. Duplicar el
+                        // ancho comprobado por AND de dos ventanas y usar
+                        // una última ventana solapada para count no potencia
+                        // de dos. Todos los bits fuera del chunk son cero.
+                        var starts = mask ^ busy;
+                        var width: usize = 1;
+                        while (width * 2 <= count) : (width *= 2) {
+                            starts &= starts >> @as(u6, @intCast(width));
+                        }
+                        if (width < count)
+                            starts &= starts >> @as(u6, @intCast(count - width));
+                        if (starts != 0) return index + @as(usize, @ctz(starts));
+                    }
+                    // Sufijo libre después del bit ocupado más alto.
+                    length = n - (64 - @as(usize, @clz(busy)));
                 }
+                index += n;
             }
         } else {
             for (reg.first..end) |index| {
@@ -699,4 +715,37 @@ test "PMM contiguo: contadores separados de la mutación" {
     try expectRunState(&a, &b);
     try t.expectEqualDeep(RunChecks{ .search = 139, .validate = 152, .updates = 152 }, old);
     try t.expectEqualDeep(RunChecks{ .search = 3, .validate = 6, .updates = 6 }, new);
+}
+
+test "PMM contiguo: ventanas de bits de 1 a 64, huecos, prefijos y sufijos" {
+    const t = @import("std").testing;
+    const base: u64 = 0x1000;
+    var a: Allocator = undefined;
+    // Regiones desalineadas en el bitmap, con un agujero físico.
+    try a.init(&.{
+        .{ .start = base, .size = 7 * page_size },
+        .{ .start = base + 10 * page_size, .size = 151 * page_size },
+    }, &.{});
+    const reg = a.regions[1];
+    var random: u64 = 0xf12def90;
+    for (0..256) |case| {
+        for (0..3) |word| {
+            random = random *% 6364136223846793005 +% 1;
+            a.used[word] = switch (case % 5) {
+                0 => 0,
+                1 => 0xaaaaaaaaaaaaaaaa,
+                2 => 0x5555555555555555,
+                3 => random & (random >> 7),
+                else => random | (random >> 7),
+            };
+        }
+        // Comparar búsquedas puras. Los bits externos a reg pueden ser
+        // arbitrarios; en particular, el final de una palabra parcial.
+        for (1..reg.count + 1) |n| {
+            try t.expectEqual(
+                a.findRun(reg, n, false, false, undefined),
+                a.findRun(reg, n, true, false, undefined),
+            );
+        }
+    }
 }
