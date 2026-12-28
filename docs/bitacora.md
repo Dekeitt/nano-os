@@ -516,3 +516,33 @@ Implementación experimental de dos contextos EL0 y un grant fijo revocable. Per
   [Informe](24-boot-speed.md), [datos](benchmarks/h24-boot-speed.json).
 - H25: optimizar allocateRun/freeRun por palabra, conservar first-fit
   y errores/rollback sin nueva estructura ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)).
+
+
+## H25 — PMM contiguo: V1 rechazada y V2 aceptada
+
+- CI #153: 90/90 Zig, 52 Python, 126/126 pasos por modo, 30 sesiones
+  (270 capturas) y regresiones completas. V1 por runs CTZ mejora
+  densidad, pero Small fragmentado 30,051→65,042 μs y fallo
+  29,574→66,114 μs. No integrar V1. [Datos V1](benchmarks/h25-pmm-runs-v1.json).
+- V2: prefijo CTZ y sufijo CLZ, ventanas AND para runs interiores;
+  no recorrer alternancias incluso en fragmentación. First-fit,
+  regiones separadas, hint, primer error y atomicidad intactos.
+  Validación de todas las palabras antes de mutar; máscaras por palabra.
+- [CI #161](https://github.com/Dekeitt/nano-os/actions/runs/52363351775):
+  91/91 Zig, 52/52 Python, 126/126 pasos por modo, 30 sesiones/270
+  capturas, FAT16 esperado, 104 páginas dinámicas, 7 mesas, 255 páginas
+  netas H23 en todos los pares A/B del propio H25.
+- Small 32 MiB allocateRun(76): dense 29,971→1,983 μs, fragmented
+  33,891→1,993 μs, fallo 32,511→2,234 μs. Búsqueda 8192→128
+  consultas en fallo. Mejoras en tamaños 8/32/64 Small, 32/64 Debug.
+  Caso early/1 no mejora (sensible a calentamiento del código); no
+  cambia allocate() de página individual.
+- Mínimo Small 25120/41496 B igual; persistente ELF 127600 B,
+  PT_LOAD 152164 B (+196 B H24), 39 páginas estáticas; 8 MiB mantienen
+  2001 restauradas/1897 libres activas. Gfx ELF +4096 B, PT_LOAD +176 B.
+  Debug persistente 1684440/459476 B, 113 páginas frente a 112 H24.
+  Sin nuevo estado del PMM. Sin prueba de latencia global mejorada,
+  ni hardware físico. [Informe](25-pmm-runs.md), [datos V2](benchmarks/h25-pmm-runs-v2.json).
+- Detectado H26 independiente, CI #152 verde, misma base H24, cinco
+  archivos coincidentes en ramas. Se preserva. H27: integrar ambas,
+  revisar ADR/flags y reproducir perfil global ([issue #27](https://github.com/Dekeitt/nano-os/issues/27)).

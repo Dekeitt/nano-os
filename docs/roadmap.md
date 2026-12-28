@@ -27,9 +27,9 @@ Los 16 hitos iniciales están verificados en QEMU, todavía como perfiles
 de experimentación separados. No equivalen a un sistema completo de
 uso general. Integrados almacenamiento, entrada IRQ, daño GPU preciso, reposo
 tickless, espera IRQ de disco/GPU, recuperación de RAM y arranque rápido,
-la siguiente prioridad es optimizar las asignaciones contiguas del PMM
-con el bitmap existente, preservando first-fit, validación transaccional
-y sin debilitar aislamiento.
+las asignaciones contiguas del PMM están optimizadas y verificadas.
+La siguiente prioridad es integrar H25 y H26 independiente sin
+duplicar cambios, preservando aislamiento y reproduciendo el perfil global.
 La placa física queda por acordar.
 
 | Subhito | Criterio | Estado |
@@ -43,7 +43,7 @@ La placa física queda por acordar.
 | 22 Espera de GPU | Sondeo/IRQ con plazo, preservar píxeles, fences, protección DMA y huella dinámica | Verificado en [CI #129](https://github.com/Dekeitt/nano-os/actions/runs/52254179756) y [CI #130](https://github.com/Dekeitt/nano-os/actions/runs/52300076698), 8/32/64 MiB Small y 32/64 MiB Debug |
 | 23 Memoria de arranque | Auditar vida del DTB, recuperar hueco reclamable, preservar reservas reales, guardas y W^X, medir ganancia neta | Verificado en [CI #138](https://github.com/Dekeitt/nano-os/actions/runs/52309748318): 255 páginas netas, 20 sesiones A/B |
 | 24 Arranque rápido | Medir saneado por palabra y consultas de mapa por bitmap, conservar huella y permisos | Verificado en [CI #147](https://github.com/Dekeitt/nano-os/actions/runs/52353379564), 40 sesiones factoriales y regresión H23 |
-| 25 PMM contiguo | Optimizar allocateRun/freeRun por palabra, conservar first-fit, atomicidad y huella | V1 CI #153 verde, no adoptada; V2 pendiente de CI ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)) |
+| 25 PMM contiguo | Optimizar allocateRun/freeRun por palabra, conservar first-fit, atomicidad y huella | V2 verificada en [CI #161](https://github.com/Dekeitt/nano-os/actions/runs/52363351775); V1 rechazada por rendimiento ([issue #25](https://github.com/Dekeitt/nano-os/issues/25)) |
 | 26 Auditoría de rutas calientes | Revisar el perfil global y cambios de memoria/CPU | Rama independiente, [issue #26](https://github.com/Dekeitt/nano-os/issues/26) |
 | 27 Integración | Unir H25/H26 sin duplicar, repetir CI y rendimiento | Propuesto ([issue #27](https://github.com/Dekeitt/nano-os/issues/27)) |
 
