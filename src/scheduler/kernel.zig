@@ -41,8 +41,8 @@ pub fn create(entry: Entry, arg0: usize, arg1: usize) !usize {
     if (!cpu.irqsMasked()) return error.IrqMustBeMasked;
     if (table.current != 0) return error.NotBootThread;
     if (!table.hasSlot()) return error.NoThreadSlot;
-    const base = physical.allocator.allocateRun(stack_pages) orelse return error.OutOfMemory;
-    errdefer physical.allocator.freeRun(base, stack_pages) catch unreachable;
+    const base = physical.allocateRun(stack_pages) orelse return error.OutOfMemory;
+    errdefer physical.freeRun(base, stack_pages) catch unreachable;
     for (0..stack_pages) |i| {
         if (!virtual.isWritableIdentityFrame(base + i * pmm.page_size)) return error.InvalidStackMapping;
     }
@@ -113,6 +113,6 @@ pub fn reap(id: usize) !void {
         return error.InvalidRemoval;
     try checkCanary(id);
     const old = table.threads[id];
-    try physical.allocator.freeRun(old.low, stack_pages);
+    try physical.freeRun(old.low, stack_pages);
     _ = try table.remove(id);
 }

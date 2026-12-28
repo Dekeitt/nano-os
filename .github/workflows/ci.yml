@@ -40,6 +40,18 @@ jobs:
       - name: Comprobar también el modo Debug
         run: zig build test -Doptimize=Debug --summary all
 
+      - name: PMM contiguo A/B (QEMU TCG)
+        run: |
+          for mode in ReleaseSmall Debug; do
+            for words in false true; do
+              for bench in false true; do
+                zig build persistent-image -Doptimize="$mode" -Dpmm-run-words="$words" -Dpmm-benchmark="$bench" --prefix "$RUNNER_TEMP/nano-pmm-$mode-$words-$bench"
+              done
+            done
+            if [ "$mode" = ReleaseSmall ]; then memory="8 32 64"; else memory="32 64"; fi
+            python3 tests/pmm_run_performance.py --page "$RUNNER_TEMP/nano-pmm-$mode-false-true/bin/nano-persistent.elf" --word "$RUNNER_TEMP/nano-pmm-$mode-true-true/bin/nano-persistent.elf" --page-normal "$RUNNER_TEMP/nano-pmm-$mode-false-false/bin/nano-persistent.elf" --word-normal "$RUNNER_TEMP/nano-pmm-$mode-true-false/bin/nano-persistent.elf" --label "$mode" --memory $memory
+          done
+
       - name: Arranque factorial 2x2 y auditoría de stores AArch64 (QEMU TCG)
         run: |
           for mode in ReleaseSmall Debug; do

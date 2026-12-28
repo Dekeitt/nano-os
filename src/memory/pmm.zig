@@ -6,6 +6,17 @@ pub const max_pages = 64 * 1024 * 1024 / page_size;
 const max_words = max_pages / 64;
 const Region = struct { base: u64, count: usize, first: usize };
 pub const State = enum { outside, reserved, free, allocated };
+// Contadores del benchmark únicamente; no son campos del Allocator.
+pub const RunChecks = struct { search: usize = 0, validate: usize = 0, updates: usize = 0 };
+
+inline fn wordMask(index: usize, length: usize) u64 {
+    return if (length == 64) ~@as(u64, 0) else
+        ((@as(u64, 1) << @as(u6, @intCast(length))) - 1) << @as(u6, @intCast(index % 64));
+}
+
+inline fn chunkLength(index: usize, end: usize) usize {
+    return @min(end - index, 64 - index % 64);
+}
 
 pub const Allocator = struct {
     regions: [ranges.max_ram_regions]Region,
@@ -168,10 +179,8 @@ pub const Allocator = struct {
             var index = first;
             const end = first + count;
             while (index < end) {
-                const offset: u6 = @intCast(index % 64);
-                const length = @min(end - index, 64 - @as(usize, offset));
-                const mask = if (length == 64) ~@as(u64, 0) else
-                    ((@as(u64, 1) << @as(u6, @intCast(length))) - 1) << offset;
+                const length = chunkLength(index, end);
+                const mask = wordMask(index, length);
                 if (measure) checks.* += 1;
                 if (self.reserved[index / 64] & mask != 0) return false;
                 index += length;
@@ -206,30 +215,78 @@ pub const Allocator = struct {
     /// Reserva transaccional de un tramo físicamente contiguo en una región.
     /// No usa la pista como límite: un tramo puede comenzar antes de ella.
     pub fn allocateRun(self: *Allocator, count: usize) ?u64 {
+        return self.allocateRunWith(count, true, false, undefined);
+    }
+
+    pub fn allocateRunWith(self: *Allocator, count: usize, comptime by_word: bool, comptime measure: bool, checks: *RunChecks) ?u64 {
         if (count == 0 or count > self.free_pages) return null;
         for (self.regions[0..self.region_count]) |reg| {
             if (reg.count < count) continue;
-            var length: usize = 0;
-            for (reg.first..reg.first + reg.count) |index| {
+            const first = self.findRun(reg, count, by_word, measure, checks) orelse continue;
+            self.updateRun(first, count, true, by_word, measure, checks);
+            self.free_pages -= count;
+            return reg.base + @as(u64, first - reg.first) * page_size;
+        }
+        return null;
+    }
+
+    fn findRun(self: *const Allocator, reg: Region, count: usize, comptime by_word: bool, comptime measure: bool, checks: *RunChecks) ?usize {
+        var length: usize = 0;
+        const end = reg.first + reg.count;
+        if (by_word) {
+            var index = reg.first;
+            while (index < end) {
+                // No se atraviesa el límite de región, aun si dos regiones
+                // son físicamente adyacentes o comparten palabra lógica.
+                const stop = index + chunkLength(index, end);
+                var busy = self.used[index / 64] >> @as(u6, @intCast(index % 64));
+                if (measure) checks.search += 1;
+                while (index < stop) {
+                    const zeros = @min(stop - index, @as(usize, @ctz(busy)));
+                    if (length + zeros >= count) return index - length;
+                    length += zeros;
+                    index += zeros;
+                    if (index == stop) break;
+                    busy >>= @as(u6, @intCast(zeros)); // zeros < 64 aquí
+                    const ones = @min(stop - index, @as(usize, @ctz(~busy)));
+                    length = 0;
+                    index += ones;
+                    if (index < stop) busy >>= @as(u6, @intCast(ones));
+                }
+            }
+        } else {
+            for (reg.first..end) |index| {
+                if (measure) checks.search += 1;
                 if (self.used[index / 64] & bit(index) != 0) {
                     length = 0;
                     continue;
                 }
                 length += 1;
-                if (length == count) {
-                    const first = index + 1 - count;
-                    for (first..index + 1) |i| self.used[i / 64] |= bit(i);
-                    self.free_pages -= count;
-                    return reg.base + @as(u64, first - reg.first) * page_size;
-                }
+                if (length == count) return index + 1 - count;
             }
         }
         return null;
     }
 
+    fn updateRun(self: *Allocator, first: usize, count: usize, comptime occupy: bool, comptime by_word: bool, comptime measure: bool, checks: *RunChecks) void {
+        const end = first + count;
+        var index = first;
+        while (index < end) {
+            const length = if (by_word) chunkLength(index, end) else 1;
+            const mask = if (by_word) wordMask(index, length) else bit(index);
+            if (occupy) self.used[index / 64] |= mask else self.used[index / 64] &= ~mask;
+            if (measure) checks.updates += 1;
+            index += length;
+        }
+    }
+
     /// Libera un tramo del mismo dominio físico después de validar todas las
     /// páginas. El propietario debe conservar base y longitud correctas.
     pub fn freeRun(self: *Allocator, addr: u64, count: usize) !void {
+        return self.freeRunWith(addr, count, true, false, undefined);
+    }
+
+    pub fn freeRunWith(self: *Allocator, addr: u64, count: usize, comptime by_word: bool, comptime measure: bool, checks: *RunChecks) !void {
         if (count == 0 or count > self.total_pages) return error.InvalidRun;
         if (addr % page_size != 0) return error.Unaligned;
         const first = self.indexOf(addr) orelse return error.OutsideMemory;
@@ -241,11 +298,33 @@ pub const Allocator = struct {
             }
         }
         if (!in_region) return error.InvalidRun;
-        for (first..first + count) |i| {
-            if (self.reserved[i / 64] & bit(i) != 0) return error.ReservedPage;
-            if (self.used[i / 64] & bit(i) == 0) return error.DoubleFree;
+        if (by_word) {
+            var index = first;
+            const end = first + count;
+            while (index < end) {
+                const length = chunkLength(index, end);
+                const mask = wordMask(index, length);
+                const reserved = self.reserved[index / 64];
+                const bad = (reserved | ~self.used[index / 64]) & mask;
+                if (measure) checks.validate += 2;
+                // Conservar exactamente el error del primer bit inválido;
+                // no priorizar una reserva posterior sobre un DoubleFree.
+                if (bad != 0) {
+                    const invalid = @as(u64, 1) << @as(u6, @intCast(@ctz(bad)));
+                    return if (reserved & invalid != 0) error.ReservedPage else error.DoubleFree;
+                }
+                index += length;
+            }
+        } else {
+            for (first..first + count) |i| {
+                if (measure) checks.validate += 1;
+                if (self.reserved[i / 64] & bit(i) != 0) return error.ReservedPage;
+                if (measure) checks.validate += 1;
+                if (self.used[i / 64] & bit(i) == 0) return error.DoubleFree;
+            }
         }
-        for (first..first + count) |i| self.used[i / 64] &= ~bit(i);
+        // Solo mutar tras validar el tramo completo.
+        self.updateRun(first, count, false, by_word, measure, checks);
         self.free_pages += count;
         self.hint = @min(self.hint, first / 64);
     }
@@ -476,4 +555,148 @@ test "consulta por palabras: diferencial determinista con reservas parciales y h
     }
     try t.expect(pass > 0 and fail > 0);
     try t.expectEqual(@as(usize, 0), ignored);
+}
+
+fn expectRunState(a: *const Allocator, b: *const Allocator) !void {
+    const t = @import("std").testing;
+    try t.expectEqual(a.free_pages, b.free_pages);
+    try t.expectEqual(a.reserved_pages, b.reserved_pages);
+    try t.expectEqual(a.hint, b.hint);
+    try t.expectEqualSlices(u64, &a.used, &b.used);
+    try t.expectEqualSlices(u64, &a.reserved, &b.reserved);
+}
+
+fn compareFree(a: *Allocator, b: *Allocator, addr: u64, n: usize) !void {
+    const t = @import("std").testing;
+    if (a.freeRunWith(addr, n, false, false, undefined)) |_| {
+        try b.freeRunWith(addr, n, true, false, undefined);
+    } else |err| {
+        try t.expectError(err, b.freeRunWith(addr, n, true, false, undefined));
+    }
+    try expectRunState(a, b);
+}
+
+test "PMM contiguo: todos los patrones de 8 bits con cruce de palabra" {
+    const t = @import("std").testing;
+    var a: Allocator = undefined;
+    var b: Allocator = undefined;
+    const base: u64 = 0x1000;
+    for (0..256) |pattern| {
+        try a.init(&.{.{ .start = base, .size = 70 * page_size }}, &.{
+            .{ .start = base, .size = 60 * page_size },
+            .{ .start = base + 68 * page_size, .size = 2 * page_size },
+        });
+        // Ocupación no reservada en los ocho bits 60..67.
+        for (0..8) |offset| {
+            if (pattern & (@as(usize, 1) << @as(u3, @intCast(offset))) == 0) continue;
+            const i = 60 + offset;
+            a.used[i / 64] |= Allocator.bit(i);
+            a.free_pages -= 1;
+        }
+        for (0..10) |n| {
+            b = a;
+            var ref = a;
+            const expected = ref.allocateRunWith(n, false, false, undefined);
+            const actual = b.allocateRunWith(n, true, false, undefined);
+            try t.expectEqual(expected, actual);
+            try expectRunState(&ref, &b);
+            if (actual) |addr| {
+                try compareFree(&ref, &b, addr, n);
+                try expectRunState(&a, &b);
+            }
+        }
+    }
+}
+
+test "PMM contiguo: error más temprano, no mutar, regiones adyacentes y huecos" {
+    const t = @import("std").testing;
+    const base: u64 = 0x1000;
+    var a: Allocator = undefined;
+    try a.init(&.{
+        .{ .start = base + 65 * page_size, .size = 67 * page_size },
+        .{ .start = base, .size = 65 * page_size },
+        .{ .start = base + 150 * page_size, .size = 129 * page_size },
+    }, &.{
+        .{ .start = base + 63 * page_size + 1, .size = 1 },
+        .{ .start = base + 160 * page_size, .size = 1 },
+    });
+    try t.expect(a.allocateRun(130) == null); // no unir regiones adyacentes
+    var b = a;
+    const snapshot = a;
+    try t.expectError(error.DoubleFree, b.freeRun(base + 61 * page_size, 4));
+    try expectRunState(&a, &b);
+    try compareFree(&a, &b, base + 63 * page_size, 2);
+    try compareFree(&a, &b, base + 64 * page_size, 2);
+    try compareFree(&a, &b, base + 133 * page_size, 1);
+    try compareFree(&a, &b, base + 1, 1);
+    try compareFree(&a, &b, base, 0);
+    try compareFree(&a, &b, base, ~@as(usize, 0));
+    try expectRunState(&snapshot, &b);
+    // El tramo cruza palabras pero no descriptores; recuperar hint y mapas.
+    const expected = a.allocateRunWith(76, false, false, undefined);
+    const actual = b.allocateRunWith(76, true, false, undefined);
+    try t.expectEqual(@as(?u64, base + 161 * page_size), actual);
+    try t.expectEqual(expected, actual);
+    try expectRunState(&a, &b);
+    try compareFree(&a, &b, actual.?, 76);
+    try expectRunState(&snapshot, &b);
+}
+
+test "PMM contiguo: diferencial 4096 operaciones y estados fragmentados" {
+    const t = @import("std").testing;
+    const base: u64 = 0x10000;
+    var a: Allocator = undefined;
+    try a.init(&.{
+        .{ .start = base + 65 * page_size, .size = 93 * page_size },
+        .{ .start = base, .size = 65 * page_size },
+        .{ .start = base + 190 * page_size, .size = 203 * page_size },
+    }, &.{
+        .{ .start = base + 3 * page_size - 1, .size = 2 },
+        .{ .start = base + 71 * page_size + 3, .size = 1 },
+        .{ .start = base + 320 * page_size, .size = 1 },
+    });
+    var b = a;
+    var seed: u64 = 0xe1bda76c;
+    for (0..4096) |_| {
+        seed = seed *% 6364136223846793005 +% 1;
+        const n: usize = @intCast((seed >> 24) % 80);
+        const i: usize = @intCast((seed >> 40) % (a.total_pages + 13));
+        const addr = a.addressAt(i) orelse 0x90000000;
+        switch ((seed >> 16) % 5) {
+            0 => try t.expectEqual(a.allocate(), b.allocate()),
+            1, 2 => {
+                const expected = a.allocateRunWith(n, false, false, undefined);
+                const actual = b.allocateRunWith(n, true, false, undefined);
+                try t.expectEqual(expected, actual);
+                if (actual != null and seed & 1 != 0) try compareFree(&a, &b, actual.?, n);
+            },
+            3 => try compareFree(&a, &b, addr, n),
+            else => {
+                if (a.free(addr)) |_| {
+                    try b.free(addr);
+                } else |err| {
+                    try t.expectError(err, b.free(addr));
+                }
+            },
+        }
+        try expectRunState(&a, &b);
+    }
+}
+
+test "PMM contiguo: contadores separados de la mutación" {
+    const t = @import("std").testing;
+    const base: u64 = 0x1000;
+    var a: Allocator = undefined;
+    try a.init(&.{.{ .start = base, .size = 200 * page_size }}, &.{.{ .start = base, .size = 63 * page_size }});
+    var b = a;
+    var old: RunChecks = .{};
+    var new: RunChecks = .{};
+    const addr = a.allocateRunWith(76, false, true, &old).?;
+    try t.expectEqual(@as(?u64, addr), b.allocateRunWith(76, true, true, &new));
+    try t.expectEqual(base + 63 * page_size, addr);
+    try a.freeRunWith(addr, 76, false, true, &old);
+    try b.freeRunWith(addr, 76, true, true, &new);
+    try expectRunState(&a, &b);
+    try t.expectEqualDeep(RunChecks{ .search = 139, .validate = 152, .updates = 152 }, old);
+    try t.expectEqualDeep(RunChecks{ .search = 3, .validate = 6, .updates = 6 }, new);
 }

@@ -136,10 +136,10 @@ pub fn run() !void {
 fn gpuTimeoutProbe() !void {
     const initial = physical.allocator.free_pages;
     const base = try gpu_driver.find();
-    const fb = physical.allocator.allocateRun(pages) orelse return error.DesktopRam;
+    const fb = physical.allocateRun(pages) orelse return error.DesktopRam;
     var safe = true;
     var owned = true;
-    defer if (safe and owned) physical.allocator.freeRun(fb,pages) catch unreachable;
+    defer if (safe and owned) physical.freeRun(fb,pages) catch unreachable;
     const queue = physical.allocator.allocate() orelse return error.DesktopRam;
     defer if (safe and owned) physical.allocator.free(queue) catch unreachable;
     for (0..pages) |i| try checkFrame(fb+i*4096);
@@ -172,7 +172,7 @@ fn gpuTimeoutProbe() !void {
     route.report();
     scrub(fb,pages); scrub(queue,1); safe = true;
     try physical.allocator.free(queue);
-    try physical.allocator.freeRun(fb,pages);
+    try physical.freeRun(fb,pages);
     owned = false;
     if (physical.allocator.free_pages != initial or physical.allocator.state(queue) != .free) return error.GpuTimeoutReset;
     uart.write("GPU TIMEOUT reset=ok initial="); uart.writeDecimal(initial);
@@ -286,10 +286,10 @@ fn runDesktop(backing: ?*suite.FatStore) !void {
     const initial = physical.allocator.free_pages;
     const base = try gpu_driver.find();
     const devices = try input.find();
-    const fb = physical.allocator.allocateRun(pages) orelse return error.DesktopRam;
+    const fb = physical.allocateRun(pages) orelse return error.DesktopRam;
     var gpu_safe = true;
     var gpu_owned = true;
-    defer if (gpu_safe and gpu_owned) physical.allocator.freeRun(fb, pages) catch unreachable;
+    defer if (gpu_safe and gpu_owned) physical.freeRun(fb, pages) catch unreachable;
     const queue = physical.allocator.allocate() orelse return error.DesktopRam;
     defer if (gpu_safe and gpu_owned) physical.allocator.free(queue) catch unreachable;
     const kq = physical.allocator.allocate() orelse return error.DesktopRam;
@@ -410,7 +410,7 @@ fn runDesktop(backing: ?*suite.FatStore) !void {
     try physical.allocator.free(kq);
     kowned = false;
     physical.allocator.free(queue) catch unreachable;
-    physical.allocator.freeRun(fb, pages) catch unreachable;
+    physical.freeRun(fb, pages) catch unreachable;
     gpu_owned = false;
     if (physical.allocator.free_pages != initial) return error.DesktopLeak;
     uart.write(if (options.apps) "APPS: restored=" else "DESK: restored=");
