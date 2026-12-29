@@ -822,3 +822,13 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Las dos campañas nuevas solo se lanzan a mano, para no gastar minutos de Actions.
 - Suites completas: 160/160 en Small y 159/159 en Debug, 143 pruebas Zig. Escritorio
   completo con 216, 224, 256 y 512 KiB. Sin CI de GitHub ni placa real.
+
+
+## 29-12-2026 — Revalidación de main 5712b7a (merge #44)
+
+- 143/143 tests Zig y 179 tests Python; build 7/7. Suite original QEMU 149/159 con nueve errores de socket QMP del host; suite completa local con transporte FIFO alternativo 159/159, sin modificar kernel ni oráculos. Probe de memoria: 140.384 comparaciones correctas.
+- 100 arranques de cómputo ARM64 (dos campañas equilibradas), tres RTOS también con 36 arranques de latencia idle/CPU; dispersión de TCG impide elegir un ganador estable. La segunda campaña de latencia CPU tiene solapamiento parcial de cargas anfitrionas.
+- Syscalls, vector, IPC, footprint e idle ejecutados; máximo observado de ventana instrumentada 35.017744 ms, no WCET. Consola ampliada verificada con 2 MiB. Escritorio 24/24 arranques y discos completos validados.
+- UNIX V7 real 10 métricas, Linux y FreeBSD 27 cada uno, xv6 11 y NanoOS ampliado 9. No se convierte PDP-11 o ticks de xv6 a tiempos físicos ARM64.
+- Siete reruns oficiales fallaron sin steps ni URL de logs; CI oficial no verificada. Sin placa física. No se cambia el kernel en esta rama.
+- [Informe, procedencia, limitaciones y datos](../benchmarks/results/latest-5712b7a-validation.md).
