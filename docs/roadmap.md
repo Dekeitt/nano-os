@@ -49,7 +49,7 @@ La placa física queda por acordar.
 | 32 Kernel más ligero | Pintar por franjas, no borrar RAM al arrancar, serie silenciosa y menos trabajo repetido | Verificado en [PR #35](https://github.com/Dekeitt/nano-os/pull/35) ([informe](34-light-kernel.md)) |
 | 33 Menos de 1 MiB | Imagen baja con descripción de hardware compacta y programas sin duplicar en RAM | Verificado en [PR #36](https://github.com/Dekeitt/nano-os/pull/36) ([informe](35-under-1mib.md)) |
 | 34 Editor más grande | Ventanas por partes, una página de colas, pila de 12 KiB y rutinas medidas en ARM64 real | Verificado en [PR #38](https://github.com/Dekeitt/nano-os/pull/38) ([informe](36-bigger-editor.md)) |
-| 35 Ventana propia | Aplicaciones en TTBR1 con una tabla por proceso, y datos en la página de pila | Verificado en local, Small y Debug ([informe](37-user-window.md)); CI pendiente |
+| 35 Ventana propia | Aplicaciones en TTBR1 con una tabla por proceso, y datos en la página de pila | Verificado en [CI #216](https://github.com/Dekeitt/nano-os/actions/runs/52602971099), Small y Debug ([informe](37-user-window.md)) |
 
 ## Portabilidad
 

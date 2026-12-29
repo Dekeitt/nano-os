@@ -823,6 +823,16 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Suites completas: 160/160 en Small y 159/159 en Debug, 143 pruebas Zig. Escritorio
   completo con 216, 224, 256 y 512 KiB. Sin CI de GitHub ni placa real.
 
+## Repositorio público y CI recuperada (29-12-2026)
+
+- GitHub rechazaba todos los trabajos desde las 17:24 UTC por la facturación, tras unos
+  1.958 minutos de Actions en cuatro días. Afectó a los PR #40 a #44, fusionados con
+  pruebas locales.
+- El propietario hizo público el repositorio. Antes se buscaron claves y contraseñas en el
+  código y el historial, sin encontrar ninguna; los registros de Actions no se revisaron.
+- `main` (`5712b7a`) pasa las siete ejecuciones relanzadas, incluida la suite completa:
+  [CI #216](https://github.com/Dekeitt/nano-os/actions/runs/52602971099). Con ello queda verificado el hito 35.
+
 ## Planificador EL1: diagnóstico de los picos (29-12-2026)
 
 - Base 5712b7a. Unificar el cambio SIMD completo y evitar copiar 464 bytes para observar 32 en la autoprueba. Reforzar comprobación q4–q30, ambas mitades; sin quitar canarios, cambiar ABI ni política.

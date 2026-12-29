@@ -12,7 +12,7 @@
 4. Empezar sobre QEMU `virt-8.2`, CPU Cortex-A53, 1 CPU, 32 MiB. Se elige GICv2 para la primera implementación.
 5. Arranque ELF directo mediante QEMU, sin Limine ni UEFI todavía. Es una simplificación didáctica del primer hito, no una decisión para hardware final.
 6. Mantener el núcleo monolítico mínimo, modular, y futuro escritorio en EL0.
-7. Licencia MIT; repositorio inicialmente privado, para evitar publicar trabajo todavía experimental por defecto.
+7. Licencia MIT; repositorio inicialmente privado, para evitar publicar trabajo todavía experimental por defecto. Público desde el 29-12-2026 por decisión del propietario.
 
 ## Alternativas
 
