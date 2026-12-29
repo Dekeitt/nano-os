@@ -1,0 +1,65 @@
+name: NanoBench scheduler tail phases
+on:
+  push:
+    paths:
+      - 'src/scheduler/**'
+      - 'src/arch/aarch64/fp.S'
+      - 'src/arch/aarch64/fp.zig'
+      - 'src/arch/aarch64/scheduler_probe.S'
+      - 'benchmarks/scheduler_tail.py'
+      - 'benchmarks/test_scheduler_tail.py'
+      - '.github/workflows/nanobench-scheduler-tail.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  phases:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wall, icount]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BASE_SHA: 5712b7a15d2357ca2dc31f5d7ed0c0bcf7c19267
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+        with:
+          packages: qemu-system-arm
+          zig: true
+      - name: Validate phase parser and clocks
+        run: python3 -m unittest discover -s benchmarks -p test_scheduler_tail.py
+      - name: Instrument isolated source archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in base candidate; do
+            sha="$BASE_SHA"
+            if [[ "$variant" == candidate ]]; then sha="$GITHUB_SHA"; fi
+            tree="$RUNNER_TEMP/scheduler-$variant"
+            mkdir "$tree"
+            git archive "$sha" | tar -x -C "$tree"
+            python3 benchmarks/scheduler_tail.py prepare "$tree" --worker "$GITHUB_WORKSPACE/src/arch/aarch64/scheduler_probe.S"
+            (cd "$tree"; zig build probe-image)
+          done
+      - name: Alternate A/B boots (one clock per independent job)
+        shell: bash
+        run: |
+          set -euo pipefail
+          core="$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')"
+          taskset -c "$core" python3 benchmarks/scheduler_tail.py run --base "$RUNNER_TEMP/scheduler-base/zig-out/bin/nano-probe.elf" --candidate "$RUNNER_TEMP/scheduler-candidate/zig-out/bin/nano-probe.elf" --base-sha "$BASE_SHA" --candidate-sha "$GITHUB_SHA" --pairs 5 --mode "$MODE" --icount-sleep on --output "$RUNNER_TEMP/scheduler-tail.json" --logs "$RUNNER_TEMP/scheduler-tail-logs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve phase samples and raw serial logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nanobench-scheduler-tail-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/scheduler-tail.json
+            ${{ runner.temp }}/scheduler-tail.partial.json
+            ${{ runner.temp }}/scheduler-tail-logs/
+          retention-days: 90

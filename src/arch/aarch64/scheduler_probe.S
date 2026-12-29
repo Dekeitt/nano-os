@@ -19,6 +19,10 @@ nano_worker_probe:
     msr fpsr, x1
     dup v0.2d, x28
     dup v31.2d, x26
+    .irp r,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
+    add x10,x28,#\r
+    dup v\r\().2d,x10
+    .endr
     sub sp, sp, #16
     mov x21, sp
     stp x28, x26, [sp]
@@ -65,6 +69,15 @@ nano_worker_loop:
     umov x10, v31.d[1]
     cmp x10, x26
     b.ne 2f
+    .irp r,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
+    add x11,x28,#\r
+    umov x10,v\r\().d[0]
+    cmp x10,x11
+    b.ne 2f
+    umov x10,v\r\().d[1]
+    cmp x10,x11
+    b.ne 2f
+    .endr
     ldr x10, [x0]
     add x10, x10, #1
     str x10, [x0]
@@ -78,3 +91,16 @@ nano_worker_loop:
 .global nano_worker_end
 nano_worker_end:
 .size nano_worker_probe, . - nano_worker_probe
+
+/* Observación no destructiva, solo FPCR/FPSR y las dos mitades de q31. */
+.section .text.scheduler_probe_fp,"ax",%progbits
+.balign 4
+.global nano_probe_fp_tail
+.type nano_probe_fp_tail,%function
+nano_probe_fp_tail:
+    mrs x1,fpcr
+    mrs x2,fpsr
+    stp x1,x2,[x0]
+    str q31,[x0,#16]
+    ret
+.size nano_probe_fp_tail,.-nano_probe_fp_tail

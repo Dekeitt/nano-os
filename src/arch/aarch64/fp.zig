@@ -12,6 +12,8 @@ comptime {
 
 pub extern fn nano_fp_save(*State) callconv(.c) void;
 pub extern fn nano_fp_load(*const State) callconv(.c) void;
+/// Solo al cambiar entre contextos EL1 distintos, con IRQ enmascaradas.
+pub extern fn nano_fp_switch(*State, *const State) callconv(.c) void;
 
 /// Contexto cuyos valores están ahora en los registros.
 var owner: ?*State = null;

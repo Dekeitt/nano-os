@@ -1,0 +1,450 @@
+{
+  "schema": 1,
+  "base_sha": "5712b7a15d2357ca2dc31f5d7ed0c0bcf7c19267",
+  "candidate_sha": "local-working-tree",
+  "elf_sha256": {
+    "base": "cc904a6c8d23e2881d19a263794a03606e09c36f362682aa1bd93a6a77590502",
+    "candidate": "b2c862c7a044430970654b7ddf79338b23226bc07af377567d52e011d43d9e49"
+  },
+  "host": {
+    "machine": "x86_64",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu": "model name\t: AMD EPYC 9V74 80-Core Processor",
+    "affinity": [
+      0
+    ],
+    "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "pairs": 5,
+  "icount": "shift=4,sleep=off",
+  "results": {
+    "wall": {
+      "base": {
+        "unit": "us",
+        "frequency": 62500000,
+        "count": 135,
+        "early_entries": 0,
+        "boot_max": [
+          2024.8,
+          1961.088,
+          37620.208,
+          1377.584,
+          854.832
+        ],
+        "metrics": {
+          "window": {
+            "median": 61.216,
+            "p95": 1961.088,
+            "p99": 8395.936,
+            "max": 37620.208
+          },
+          "entry_late": {
+            "median": 249.84,
+            "p95": 4577.36,
+            "p99": 12308.768,
+            "max": 25122.784
+          },
+          "entry_timer_eoi": {
+            "median": 46.56,
+            "p95": 1196.08,
+            "p99": 8163.792,
+            "max": 37075.28
+          },
+          "observer": {
+            "median": 4.24,
+            "p95": 51.984,
+            "p99": 175.296,
+            "max": 294.736
+          },
+          "select_validate": {
+            "median": 4.64,
+            "p95": 107.392,
+            "p99": 287.536,
+            "max": 321.312
+          },
+          "fp_switch": {
+            "median": 3.712,
+            "p95": 100.96000000000001,
+            "p99": 193.392,
+            "max": 4573.68
+          },
+          "commit": {
+            "median": 0.48,
+            "p95": 0.8160000000000001,
+            "p99": 0.992,
+            "max": 1.744
+          },
+          "return_window": {
+            "median": 1.424,
+            "p95": 2.448,
+            "p99": 4.6080000000000005,
+            "max": 37.712
+          }
+        }
+      },
+      "candidate": {
+        "unit": "us",
+        "frequency": 62500000,
+        "count": 135,
+        "early_entries": 0,
+        "boot_max": [
+          1204.848,
+          1047.904,
+          1949.968,
+          2479.168,
+          415.088
+        ],
+        "metrics": {
+          "window": {
+            "median": 58.368,
+            "p95": 415.088,
+            "p99": 1949.968,
+            "max": 2479.168
+          },
+          "entry_late": {
+            "median": 271.392,
+            "p95": 3754.32,
+            "p99": 7327.024,
+            "max": 33623.168
+          },
+          "entry_timer_eoi": {
+            "median": 46.144,
+            "p95": 317.216,
+            "p99": 1684.24,
+            "max": 1833.344
+          },
+          "observer": {
+            "median": 3.616,
+            "p95": 18.528,
+            "p99": 109.21600000000001,
+            "max": 158.992
+          },
+          "select_validate": {
+            "median": 3.152,
+            "p95": 5.296,
+            "p99": 27.2,
+            "max": 80.08
+          },
+          "fp_switch": {
+            "median": 3.344,
+            "p95": 48.512,
+            "p99": 418.384,
+            "max": 575.456
+          },
+          "commit": {
+            "median": 0.448,
+            "p95": 0.768,
+            "p99": 0.928,
+            "max": 0.976
+          },
+          "return_window": {
+            "median": 1.1360000000000001,
+            "p95": 1.984,
+            "p99": 3.12,
+            "max": 34.336
+          }
+        }
+      }
+    },
+    "icount": {
+      "base": {
+        "unit": "virtual counter ticks",
+        "frequency": 62500000,
+        "count": 135,
+        "early_entries": 0,
+        "boot_max": [
+          562,
+          562,
+          562,
+          562,
+          562
+        ],
+        "metrics": {
+          "window": {
+            "median": 542,
+            "p95": 562,
+            "p99": 562,
+            "max": 562
+          },
+          "entry_late": {
+            "median": 4,
+            "p95": 4,
+            "p99": 4,
+            "max": 4
+          },
+          "entry_timer_eoi": {
+            "median": 132,
+            "p95": 132,
+            "p99": 132,
+            "max": 132
+          },
+          "observer": {
+            "median": 146,
+            "p95": 146,
+            "p99": 146,
+            "max": 146
+          },
+          "select_validate": {
+            "median": 125,
+            "p95": 145,
+            "p99": 145,
+            "max": 145
+          },
+          "fp_switch": {
+            "median": 63,
+            "p95": 63,
+            "p99": 63,
+            "max": 63
+          },
+          "commit": {
+            "median": 39,
+            "p95": 39,
+            "p99": 39,
+            "max": 39
+          },
+          "return_window": {
+            "median": 37,
+            "p95": 37,
+            "p99": 37,
+            "max": 37
+          }
+        }
+      },
+      "candidate": {
+        "unit": "virtual counter ticks",
+        "frequency": 62500000,
+        "count": 135,
+        "early_entries": 0,
+        "boot_max": [
+          544,
+          544,
+          544,
+          544,
+          544
+        ],
+        "metrics": {
+          "window": {
+            "median": 524,
+            "p95": 544,
+            "p99": 544,
+            "max": 544
+          },
+          "entry_late": {
+            "median": 4,
+            "p95": 4,
+            "p99": 4,
+            "max": 4
+          },
+          "entry_timer_eoi": {
+            "median": 130,
+            "p95": 130,
+            "p99": 130,
+            "max": 130
+          },
+          "observer": {
+            "median": 132,
+            "p95": 132,
+            "p99": 132,
+            "max": 132
+          },
+          "select_validate": {
+            "median": 125,
+            "p95": 145,
+            "p99": 145,
+            "max": 145
+          },
+          "fp_switch": {
+            "median": 63,
+            "p95": 63,
+            "p99": 63,
+            "max": 63
+          },
+          "commit": {
+            "median": 39,
+            "p95": 39,
+            "p99": 39,
+            "max": 39
+          },
+          "return_window": {
+            "median": 35,
+            "p95": 35,
+            "p99": 35,
+            "max": 35
+          }
+        }
+      }
+    }
+  },
+  "limitations": "Instrumented probe, not production ELF, no I/O in IRQ. Vector excludes initial/final GPR operations/ERET. Virtual icount ticks approximate guest work; not cycles. Normal TCG counter includes host stalls. Never infer physical WCET. Early deadlines retained raw and counted; lateness distribution clamps only negative values to zero. First 3 samples warmup per boot; no outlier deletion.",
+  "source_sha256": {
+    "src/scheduler/kernel.zig": "f4571f33e641ddc18432006bb5686886774b4ed66c1f18a0dd3686fea3cb2b38",
+    "src/scheduler/probe.zig": "d78e2de9701a478f86f8b37d5e15b4981775f412c7411405925cbc065c3bd550",
+    "src/arch/aarch64/fp.S": "6a79a326357857cd307c0ddb2fb9d72fdc5f0cdd0a5513e9acc19dd4db68b42d",
+    "src/arch/aarch64/fp.zig": "107d814de99b7daff53ff55ebd47161b8709a53d4ff9db21baa2d4c6dafdce56",
+    "src/arch/aarch64/scheduler_probe.S": "6a49938a54a9830031786ba4781cb034f5eea7991358617b598c383c32d8d5eb",
+    "benchmarks/scheduler_tail.py": "173ceb121cb595051d3bd33b45de9920af0915bcea5e85edea9a45aba3ac5af0"
+  },
+  "raw_samples": "scheduler-tail-5712b7a-ab.csv",
+  "boots": [
+    {
+      "mode": "wall",
+      "profile": "base",
+      "round": 0,
+      "host_ms": 3861.910489,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "candidate",
+      "round": 0,
+      "host_ms": 3650.991568,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "candidate",
+      "round": 1,
+      "host_ms": 3667.364936,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "base",
+      "round": 1,
+      "host_ms": 3701.981681,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "base",
+      "round": 2,
+      "host_ms": 3867.112774,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "candidate",
+      "round": 2,
+      "host_ms": 3722.036009,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "candidate",
+      "round": 3,
+      "host_ms": 3664.735143,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "base",
+      "round": 3,
+      "host_ms": 3686.280393,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "base",
+      "round": 4,
+      "host_ms": 3636.8115,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "wall",
+      "profile": "candidate",
+      "round": 4,
+      "host_ms": 3670.736069,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "base",
+      "round": 0,
+      "host_ms": 766.032692,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "candidate",
+      "round": 0,
+      "host_ms": 747.321228,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "candidate",
+      "round": 1,
+      "host_ms": 716.592956,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "base",
+      "round": 1,
+      "host_ms": 700.540915,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "base",
+      "round": 2,
+      "host_ms": 855.717104,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "candidate",
+      "round": 2,
+      "host_ms": 828.67779,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "candidate",
+      "round": 3,
+      "host_ms": 751.565589,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "base",
+      "round": 3,
+      "host_ms": 673.575304,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "base",
+      "round": 4,
+      "host_ms": 776.467946,
+      "frequency": 62500000,
+      "warmup": 3
+    },
+    {
+      "mode": "icount",
+      "profile": "candidate",
+      "round": 4,
+      "host_ms": 699.633834,
+      "frequency": 62500000,
+      "warmup": 3
+    }
+  ]
+}

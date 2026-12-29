@@ -98,8 +98,7 @@ pub fn onTick(frame: *Frame) !*Frame {
         if (destination.spsr & 0x8f != 5 or destination.elr % 4 != 0)
             return error.InvalidNextStatus;
         if (threads) {
-            fp.nano_fp_save(&saved_fp[table.current]);
-            fp.nano_fp_load(&saved_fp[selected]);
+            fp.nano_fp_switch(&saved_fp[table.current], &saved_fp[selected]);
         }
     }
     return @ptrFromInt(table.commit(address, selected));
