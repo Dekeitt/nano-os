@@ -1,0 +1,76 @@
+name: NanoBench syscall and scheduler A-B
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/syscall/**'
+      - 'src/scheduler/**'
+      - 'benchmarks/latency_ab.py'
+      - 'benchmarks/test_latency_ab.py'
+      - '.github/workflows/nanobench-latency-ab.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preparar herramientas
+        uses: ./.github/actions/setup-tools
+        with:
+          packages: qemu-system-arm
+          zig: true
+      - name: Host tests and Zig checks
+        run: |
+          python3 -m unittest discover -s benchmarks -p test_latency_ab.py
+          zig build check test
+      - name: Build exact H29, H34 control and candidate
+        run: |
+          zig version > "$RUNNER_TEMP/ab-provenance.txt"
+          for entry in h29=7ad7b057bcdbf4df5d26039cd81a6e0a7fc290f6 control=691ff88af46bc4604389b6dc936a06631fe7769a candidate=HEAD; do
+            name="${entry%%=*}"
+            sha="${entry#*=}"
+            echo "$name $(git rev-parse "$sha")" >> "$RUNNER_TEMP/ab-provenance.txt"
+            for kind in compute kernel; do
+              root="$RUNNER_TEMP/$name-$kind"
+              mkdir "$root"
+              git archive "$sha" | tar -x -C "$root"
+              if [ "$kind" = compute ]; then
+                python3 - "$root" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])/"src/arch/aarch64/boot.S"
+          s=p.read_text()
+          anchor="    msr cpacr_el1, x1"
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,anchor+"\n    mrs x1, cntkctl_el1\n    orr x1, x1, #1\n    msr cntkctl_el1, x1"))
+          PY
+                (cd "$root" && zig build shell-image -Dcompute-benchmark=true)
+              else
+                python3 "$GITHUB_WORKSPACE/benchmarks/instrument_kernel.py" "$root"
+                (cd "$root" && zig build probe-image && zig build ipc-image)
+              fi
+            done
+          done
+          sha256sum "$RUNNER_TEMP"/*-compute/zig-out/bin/nano-shell.elf "$RUNNER_TEMP"/*-kernel/zig-out/bin/nano-probe.elf "$RUNNER_TEMP"/*-kernel/zig-out/bin/nano-ipc.elf >> "$RUNNER_TEMP/ab-provenance.txt"
+      - name: Same-host latency campaign
+        run: |
+          python3 benchmarks/latency_ab.py --root "$RUNNER_TEMP" --logs "$RUNNER_TEMP/ab-logs" --output "$RUNNER_TEMP/ab.json" --repeats 4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve data including all maxima
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nanobench-latency-ab
+          path: |
+            ${{ runner.temp }}/ab.json
+            ${{ runner.temp }}/ab-logs/
+            ${{ runner.temp }}/ab-provenance.txt
+          retention-days: 90

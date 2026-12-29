@@ -39,6 +39,21 @@ pub const Reply = union(enum) {
     exec: void,
 };
 
+/// Respuestas sin acceso a memoria EL0, reloj, VFS ni dispositivos. Solo se
+/// invoca tras comprobar el origen y el inmediato SVC. null exige el despacho
+/// completo, incluso para FD distintos de stdout o selectores del reloj.
+pub inline fn directValue(number: u64, arg0: u64, arg2: u64) ?i64 {
+    if (number == info) return switch (arg0) {
+        0 => @as(i64, version),
+        1 => null,
+        2 => @as(i64, max_write),
+        else => errno.invalid,
+    };
+    if (number == write and arg0 == stdout and arg2 == 0) return 0;
+    if (number > exec_demo) return errno.no_sys;
+    return null;
+}
+
 /// Contrato backend: ticks() u64; copyFromUser(u64, []u8) !void;
 /// writeConsole([]const u8) usize (cantidad aceptada, <= bytes.len).
 /// No se escribe nada hasta que se ha validado y copiado el buffer completo.
@@ -236,4 +251,28 @@ test "copia toda o nada y UART parcial/acotada" {
     try t.expectEqual(errno.again, dispatch(write, args, &fake).value);
     try t.expectEqual(@as(usize, 4), fake.copies);
     try t.expectEqual(@as(usize, 3), fake.writes);
+}
+
+test "ruta directa conserva ABI sin acceder al backend" {
+    const t = std.testing;
+    var fake: Fake = .{ .fail_copy = true };
+    const selectors = [_]u64{ 0, 1, 2, 3, 1 << 32, std.math.maxInt(u64) };
+    const lengths = [_]u64{ 0, 1, max_write, max_write + 1, std.math.maxInt(u64) };
+    const numbers = [_]u64{ info, write, exit, open_file, close_file, read_file, list_file, exec_demo, 8, 10, 1 << 32, std.math.maxInt(u64) };
+    for (numbers) |number| {
+        for (selectors) |arg0| {
+            for (lengths) |len| {
+                if (directValue(number, arg0, len)) |value| {
+                    const reply = dispatch(number, .{ arg0, std.math.maxInt(u64), len, 0, 0, 0 }, &fake);
+                    try t.expectEqual(value, reply.value);
+                }
+            }
+        }
+    }
+    try t.expectEqual(@as(?i64, null), directValue(info, 1, 0));
+    try t.expectEqual(@as(?i64, null), directValue(write, 2, 0));
+    try t.expectEqual(@as(?i64, null), directValue(write, stdout, 1));
+    for (exit..exec_demo + 1) |number| try t.expectEqual(@as(?i64, null), directValue(number, 0, 0));
+    try t.expectEqual(@as(usize, 0), fake.copies);
+    try t.expectEqual(@as(usize, 0), fake.writes);
 }

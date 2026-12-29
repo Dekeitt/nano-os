@@ -57,8 +57,12 @@ pub const Table = struct {
     pub fn next(self: *const Table, frame: usize) !usize {
         if (self.current >= capacity or self.threads[self.current].state != .running or
             !self.threads[self.current].validFrame(frame)) return error.InvalidCurrentFrame;
-        for (1..capacity) |distance| {
-            const id = (self.current + distance) % capacity;
+        // La capacidad es fija. Avanzar con wrap explícito evita el resto
+        // y conserva el límite de capacity-1 candidatos incluso con huecos.
+        var id = self.current;
+        for (1..capacity) |_| {
+            id += 1;
+            if (id == capacity) id = 0;
             if (self.threads[id].state == .ready) {
                 if (!self.threads[id].validFrame(self.threads[id].frame)) return error.InvalidNextFrame;
                 return id;
@@ -140,4 +144,31 @@ test "sin trabajadores, huecos, reuso y no liberar hilo activo" {
     _ = table.commit(0x8cb0, try table.next(0x8cb0));
     _ = try table.remove(2);
     try std.testing.expectEqual(@as(usize, 1), try table.add(0x4000, 0x6000, 0x5cd0));
+}
+
+test "seleccion acotada mantiene el orden para todos los huecos" {
+    const t = std.testing;
+    for (0..capacity) |current| {
+        for (0..(@as(usize, 1) << capacity)) |mask| {
+            var table: Table = .{};
+            table.current = current;
+            for (0..capacity) |id| {
+                const low = 0x1000 + id * 0x3000;
+                table.threads[id] = .{
+                    .low = low, .high = low + 0x2000, .frame = low + 0x100,
+                    .state = if (id == current) .running else if (mask & (@as(usize, 1) << @as(u6, @intCast(id))) != 0) .ready else .empty,
+                };
+            }
+            var expected = current;
+            for (1..capacity) |distance| {
+                const id = (current + distance) % capacity;
+                if (table.threads[id].state == .ready) {
+                    expected = id;
+                    break;
+                }
+            }
+            try t.expectEqual(expected, try table.next(table.threads[current].frame));
+            try t.expectEqual(current, table.current);
+        }
+    }
 }

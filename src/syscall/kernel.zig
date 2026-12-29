@@ -198,6 +198,14 @@ pub fn isSvc(frame: *const Frame, window: *const Window) bool {
 pub fn handleContext(frame: *Frame, window: *Window, files: anytype) !abi.Reply {
     if (audit.every_time and (!cpu.irqsMasked() or frame.slot != 8 or !protocol.userOrigin(frame.spsr) or
         !isSvc(frame, window))) return error.InvalidSyscallOrigin;
+    // No atravesar las extensiones shell/VFS para respuestas independientes
+    // del contexto de archivos; mantener exactamente los registros del frame.
+    if (frame.esr & 0xffff == 0) {
+        if (abi.directValue(frame.gpr[8], frame.gpr[0], frame.gpr[2])) |value| {
+            frame.gpr[0] = @bitCast(value);
+            return .{ .value = value };
+        }
+    }
     const reply: abi.Reply = if (frame.esr & 0xffff == 0)
         if (@as(if (@TypeOf(files) == @TypeOf(null)) ?noreturn else ?Files, files)) |f| (if (options.shell and f.shell) abi.dispatchShell(frame.gpr[8], frame.gpr[0..6].*, window, f.disk, f.table) else
             abi.dispatchFiles(frame.gpr[8], frame.gpr[0..6].*, window, f.disk, f.table)) else
