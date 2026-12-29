@@ -1,0 +1,1588 @@
+{
+  "guarded": {
+    "schema": "NanoBench-irq-phases-v1",
+    "base_sha": "ff90b53f2f72d2d0cef34213f18386b803891dba",
+    "candidate_sha": "local-working-tree",
+    "elf_sha256": {
+      "base": "546f1c42c434f5ae47a8dfc058605d2ab986b38eab9741c676643de94cd6c2d8",
+      "candidate": "6b7217596a548fcd32032e25e7186aa1a6f20fa5c34d30bdcdd15bb57fd61823"
+    },
+    "host": {
+      "machine": "x86_64",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "cpu": "model name\t: AMD EPYC 9V45 96-Core Processor",
+      "affinity": [
+        0
+      ],
+      "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+    },
+    "pairs": 5,
+    "icount": "shift=4,sleep=on",
+    "results": {
+      "wall": {
+        "base": {
+          "unit": "us",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            68763,
+            542943,
+            65704,
+            774235,
+            65691
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 55.408,
+              "p95": 398.208,
+              "p99": 710.624,
+              "max": 1275.6960000000001
+            },
+            "entry_late": {
+              "median": 183.872,
+              "p95": 1942.976,
+              "p99": 2965.824,
+              "max": 11266.432
+            },
+            "entry_late_idle": {
+              "median": 216.352,
+              "p95": 1468.816,
+              "p99": 2067.632,
+              "max": 2067.632
+            },
+            "entry_late_busy": {
+              "median": 178.36,
+              "p95": 2116.064,
+              "p99": 11266.432,
+              "max": 11266.432
+            },
+            "vector_to_ack": {
+              "median": 6.032,
+              "p95": 47.376,
+              "p99": 151.04,
+              "max": 158.288
+            },
+            "gic_ack": {
+              "median": 13.696,
+              "p95": 261.632,
+              "p99": 432.24,
+              "max": 893.12
+            },
+            "irq_dispatch": {
+              "median": 1.04,
+              "p95": 1.408,
+              "p99": 1.6640000000000001,
+              "max": 3.904
+            },
+            "timer_status": {
+              "median": 1.6480000000000001,
+              "p95": 3.376,
+              "p99": 3.536,
+              "max": 13.792
+            },
+            "timer_rearm": {
+              "median": 12.864,
+              "p95": 32.224000000000004,
+              "p99": 92.992,
+              "max": 226.784
+            },
+            "timer_bookkeeping": {
+              "median": 1.264,
+              "p95": 1.6320000000000001,
+              "p99": 1.792,
+              "max": 1.792
+            },
+            "gic_eoi": {
+              "median": 4.768,
+              "p95": 5.408,
+              "p99": 7.328,
+              "max": 23.296
+            },
+            "post_eoi": {
+              "median": 12.16,
+              "p95": 54.112,
+              "p99": 125.84,
+              "max": 180.32
+            }
+          }
+        },
+        "candidate": {
+          "unit": "us",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            69578,
+            67372,
+            65025,
+            67231,
+            67030
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 54.864000000000004,
+              "p95": 137.728,
+              "p99": 834.496,
+              "max": 2070.896
+            },
+            "entry_late": {
+              "median": 191.088,
+              "p95": 1068.16,
+              "p99": 2785.664,
+              "max": 2953.856
+            },
+            "entry_late_idle": {
+              "median": 216.576,
+              "p95": 409.872,
+              "p99": 1900.16,
+              "max": 1900.16
+            },
+            "entry_late_busy": {
+              "median": 182.176,
+              "p95": 1692.256,
+              "p99": 2953.856,
+              "max": 2953.856
+            },
+            "vector_to_ack": {
+              "median": 5.68,
+              "p95": 38.384,
+              "p99": 78.19200000000001,
+              "max": 84.656
+            },
+            "gic_ack": {
+              "median": 14.624,
+              "p95": 46.176,
+              "p99": 481.632,
+              "max": 1812.912
+            },
+            "irq_dispatch": {
+              "median": 1.008,
+              "p95": 1.232,
+              "p99": 1.296,
+              "max": 1.344
+            },
+            "timer_status": {
+              "median": 1.472,
+              "p95": 1.84,
+              "p99": 3.056,
+              "max": 61.264
+            },
+            "timer_rearm": {
+              "median": 12.784,
+              "p95": 33.552,
+              "p99": 85.632,
+              "max": 209.552
+            },
+            "timer_bookkeeping": {
+              "median": 1.36,
+              "p95": 1.696,
+              "p99": 2.2720000000000002,
+              "max": 52.208
+            },
+            "gic_eoi": {
+              "median": 3.984,
+              "p95": 4.928,
+              "p99": 21.824,
+              "max": 31.792
+            },
+            "post_eoi": {
+              "median": 13.136000000000001,
+              "p95": 25.136,
+              "p99": 164.32,
+              "max": 235.792
+            }
+          }
+        }
+      },
+      "icount": {
+        "base": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511,
+            62511,
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 507,
+              "p95": 527,
+              "p99": 527,
+              "max": 527
+            },
+            "entry_late": {
+              "median": 4,
+              "p95": 13981,
+              "p99": 16734,
+              "max": 17547
+            },
+            "entry_late_idle": {
+              "median": 11385,
+              "p95": 16423,
+              "p99": 17547,
+              "max": 17547
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 77,
+              "p95": 77,
+              "p99": 77,
+              "max": 77
+            },
+            "gic_ack": {
+              "median": 13,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "irq_dispatch": {
+              "median": 19,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "timer_rearm": {
+              "median": 16,
+              "p95": 16,
+              "p99": 16,
+              "max": 16
+            },
+            "timer_bookkeeping": {
+              "median": 27,
+              "p95": 27,
+              "p99": 27,
+              "max": 27
+            },
+            "gic_eoi": {
+              "median": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "post_eoi": {
+              "median": 310,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        },
+        "candidate": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511,
+            62511,
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 496,
+              "p95": 516,
+              "p99": 516,
+              "max": 516
+            },
+            "entry_late": {
+              "median": 4,
+              "p95": 13746,
+              "p99": 31646,
+              "max": 77329
+            },
+            "entry_late_idle": {
+              "median": 11268,
+              "p95": 23831,
+              "p99": 77329,
+              "max": 77329
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 79,
+              "p95": 79,
+              "p99": 79,
+              "max": 79
+            },
+            "gic_ack": {
+              "median": 11,
+              "p95": 11,
+              "p99": 11,
+              "max": 11
+            },
+            "irq_dispatch": {
+              "median": 19,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 19,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_rearm": {
+              "median": 18,
+              "p95": 18,
+              "p99": 18,
+              "max": 18
+            },
+            "timer_bookkeeping": {
+              "median": 27,
+              "p95": 27,
+              "p99": 27,
+              "max": 27
+            },
+            "gic_eoi": {
+              "median": 13,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "post_eoi": {
+              "median": 310,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        }
+      }
+    },
+    "limitations": "Instrumented probe, no serial in IRQ; entry stamp follows initial x0/x1 save, return excludes final restore/ERET. Brackets include instrumentation and adjacent instructions; timer_rearm includes mode decision, GIC EOI includes both DSBs. Lateness includes delivery, masking, WFI clock warp/host scheduling; not physical WCET. First 3 samples excluded, first is positive control. Early delays retained raw, only clamped for distribution.",
+    "boots": [
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 3693.556877,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 3575.241912,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 3583.70848,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 3577.448304,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 2,
+        "host_ms": 3575.064728,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 2,
+        "host_ms": 3574.972705,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 3,
+        "host_ms": 3578.830165,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 3,
+        "host_ms": 3589.712996,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 4,
+        "host_ms": 3591.30331,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 4,
+        "host_ms": 3578.007951,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 1439.657871,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 1485.279496,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 1428.046083,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 1423.904433,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 2,
+        "host_ms": 1388.634197,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 2,
+        "host_ms": 1395.917673,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 3,
+        "host_ms": 1405.838031,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 3,
+        "host_ms": 1445.214545,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 4,
+        "host_ms": 1475.755061,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 4,
+        "host_ms": 1464.781245,
+        "frequency": 62500000,
+        "warmup": 3
+      }
+    ],
+    "raw_csv": "irq-fases-ff90b53-guarded.csv",
+    "boot_wait": "wfi",
+    "protocol_source_sha256": "2754d56916c2accf31d9ec3e358d3eed163ac1b3ae2df93aad735cc16236d3d8"
+  },
+  "inline": {
+    "schema": "NanoBench-irq-phases-v1",
+    "base_sha": "ff90b53f2f72d2d0cef34213f18386b803891dba",
+    "candidate_sha": "local-inline-working-tree",
+    "elf_sha256": {
+      "base": "546f1c42c434f5ae47a8dfc058605d2ab986b38eab9741c676643de94cd6c2d8",
+      "candidate": "f79a4666b67398ee3080f7c3bd7164b9634a1627b1bdf3af168aafa36c090678"
+    },
+    "host": {
+      "machine": "x86_64",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "cpu": "model name\t: AMD EPYC 9V45 96-Core Processor",
+      "affinity": [
+        0
+      ],
+      "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+    },
+    "pairs": 5,
+    "icount": "shift=4,sleep=on",
+    "results": {
+      "wall": {
+        "base": {
+          "unit": "us",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            67438,
+            67592,
+            67408,
+            67092,
+            66926
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 59.184000000000005,
+              "p95": 481.872,
+              "p99": 742.736,
+              "max": 2031.008
+            },
+            "entry_late": {
+              "median": 198.96,
+              "p95": 1343.888,
+              "p99": 2228.832,
+              "max": 2467.136
+            },
+            "entry_late_idle": {
+              "median": 236.848,
+              "p95": 410.76800000000003,
+              "p99": 1899.568,
+              "max": 1899.568
+            },
+            "entry_late_busy": {
+              "median": 185.656,
+              "p95": 1975.7920000000001,
+              "p99": 2467.136,
+              "max": 2467.136
+            },
+            "vector_to_ack": {
+              "median": 6.064,
+              "p95": 54.112,
+              "p99": 94.83200000000001,
+              "max": 141.232
+            },
+            "gic_ack": {
+              "median": 15.072000000000001,
+              "p95": 192.144,
+              "p99": 449.104,
+              "max": 1976.56
+            },
+            "irq_dispatch": {
+              "median": 1.056,
+              "p95": 1.36,
+              "p99": 1.6640000000000001,
+              "max": 29.648
+            },
+            "timer_status": {
+              "median": 1.6320000000000001,
+              "p95": 1.936,
+              "p99": 2.192,
+              "max": 2.2720000000000002
+            },
+            "timer_rearm": {
+              "median": 14.784,
+              "p95": 48.416000000000004,
+              "p99": 127.08800000000001,
+              "max": 172.848
+            },
+            "timer_bookkeeping": {
+              "median": 1.488,
+              "p95": 1.92,
+              "p99": 2.96,
+              "max": 3.216
+            },
+            "gic_eoi": {
+              "median": 5.024,
+              "p95": 5.664,
+              "p99": 6.672,
+              "max": 19.712
+            },
+            "post_eoi": {
+              "median": 13.248000000000001,
+              "p95": 53.072,
+              "p99": 110.816,
+              "max": 132.224
+            }
+          }
+        },
+        "candidate": {
+          "unit": "us",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            67726,
+            67674,
+            67471,
+            67221,
+            67490
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 61.344,
+              "p95": 822.864,
+              "p99": 1215.4560000000001,
+              "max": 1408.448
+            },
+            "entry_late": {
+              "median": 214.656,
+              "p95": 2476.672,
+              "p99": 4823.28,
+              "max": 8832.352
+            },
+            "entry_late_idle": {
+              "median": 243.024,
+              "p95": 2374.016,
+              "p99": 4360.16,
+              "max": 4360.16
+            },
+            "entry_late_busy": {
+              "median": 192.8,
+              "p95": 2476.672,
+              "p99": 8832.352,
+              "max": 8832.352
+            },
+            "vector_to_ack": {
+              "median": 5.92,
+              "p95": 55.296,
+              "p99": 271.52,
+              "max": 280.432
+            },
+            "gic_ack": {
+              "median": 15.712,
+              "p95": 308.784,
+              "p99": 504.592,
+              "max": 1107.472
+            },
+            "irq_dispatch": {
+              "median": 1.056,
+              "p95": 1.36,
+              "p99": 1.536,
+              "max": 1.68
+            },
+            "timer_status": {
+              "median": 1.264,
+              "p95": 1.6640000000000001,
+              "p99": 9.136000000000001,
+              "max": 93.616
+            },
+            "timer_rearm": {
+              "median": 15.616,
+              "p95": 130.048,
+              "p99": 255.072,
+              "max": 338.656
+            },
+            "timer_bookkeeping": {
+              "median": 1.408,
+              "p95": 1.808,
+              "p99": 1.84,
+              "max": 1.872
+            },
+            "gic_eoi": {
+              "median": 4.5760000000000005,
+              "p95": 18.096,
+              "p99": 62.384,
+              "max": 69.168
+            },
+            "post_eoi": {
+              "median": 14.08,
+              "p95": 116.592,
+              "p99": 542.64,
+              "max": 592.72
+            }
+          }
+        }
+      },
+      "icount": {
+        "base": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511,
+            62511,
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 507,
+              "p95": 527,
+              "p99": 527,
+              "max": 527
+            },
+            "entry_late": {
+              "median": 4,
+              "p95": 12620,
+              "p99": 83290,
+              "max": 421474
+            },
+            "entry_late_idle": {
+              "median": 11167,
+              "p95": 22176,
+              "p99": 421474,
+              "max": 421474
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 77,
+              "p95": 77,
+              "p99": 77,
+              "max": 77
+            },
+            "gic_ack": {
+              "median": 13,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "irq_dispatch": {
+              "median": 19,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "timer_rearm": {
+              "median": 16,
+              "p95": 16,
+              "p99": 16,
+              "max": 16
+            },
+            "timer_bookkeeping": {
+              "median": 27,
+              "p95": 27,
+              "p99": 27,
+              "max": 27
+            },
+            "gic_eoi": {
+              "median": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "post_eoi": {
+              "median": 310,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        },
+        "candidate": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 135,
+          "idle_count": 45,
+          "busy_count": 90,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511,
+            62511,
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 486,
+              "p95": 506,
+              "p99": 506,
+              "max": 506
+            },
+            "entry_late": {
+              "median": 4,
+              "p95": 15208,
+              "p99": 62170,
+              "max": 122229
+            },
+            "entry_late_idle": {
+              "median": 11308,
+              "p95": 58331,
+              "p99": 122229,
+              "max": 122229
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 79,
+              "p95": 79,
+              "p99": 79,
+              "max": 79
+            },
+            "gic_ack": {
+              "median": 11,
+              "p95": 11,
+              "p99": 11,
+              "max": 11
+            },
+            "irq_dispatch": {
+              "median": 19,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 15,
+              "p95": 15,
+              "p99": 15,
+              "max": 15
+            },
+            "timer_rearm": {
+              "median": 14,
+              "p95": 14,
+              "p99": 14,
+              "max": 14
+            },
+            "timer_bookkeeping": {
+              "median": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "gic_eoi": {
+              "median": 13,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "post_eoi": {
+              "median": 310,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        }
+      }
+    },
+    "limitations": "Instrumented probe, no serial in IRQ; entry stamp follows initial x0/x1 save, return excludes final restore/ERET. Brackets include instrumentation and adjacent instructions; timer_rearm includes mode decision, GIC EOI includes both DSBs. Lateness includes delivery, masking, WFI clock warp/host scheduling; not physical WCET. First 3 samples excluded, first is positive control. Early delays retained raw, only clamped for distribution.",
+    "boots": [
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 3584.269902,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 3595.384411,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 3593.732283,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 3592.032343,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 2,
+        "host_ms": 3604.603891,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 2,
+        "host_ms": 3586.517301,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 3,
+        "host_ms": 3591.99981,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 3,
+        "host_ms": 3575.434788,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "base",
+        "round": 4,
+        "host_ms": 3582.909605,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "wall",
+        "profile": "candidate",
+        "round": 4,
+        "host_ms": 3597.896868,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 1442.665174,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 1487.774031,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 1471.063259,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 1444.609037,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 2,
+        "host_ms": 1438.126238,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 2,
+        "host_ms": 1446.806072,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 3,
+        "host_ms": 1475.973765,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 3,
+        "host_ms": 1703.686507,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 4,
+        "host_ms": 1437.666545,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 4,
+        "host_ms": 1412.372886,
+        "frequency": 62500000,
+        "warmup": 3
+      }
+    ],
+    "raw_csv": "irq-fases-ff90b53-inline.csv",
+    "boot_wait": "wfi",
+    "protocol_source_sha256": "2754d56916c2accf31d9ec3e358d3eed163ac1b3ae2df93aad735cc16236d3d8"
+  },
+  "wfi-control": {
+    "schema": "NanoBench-irq-phases-v1",
+    "base_sha": "ff90b53f2f72d2d0cef34213f18386b803891dba",
+    "candidate_sha": "local-inline-working-tree",
+    "elf_sha256": {
+      "base": "b41434ad00560825f57c69b6931d703cd64941c62d328eba5ee3b234de1e966b",
+      "candidate": "93bebc8d737c221622871b5fa38419b7ac0ffdf3c451fc8849491275a8b351e0"
+    },
+    "host": {
+      "machine": "x86_64",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "cpu": "model name\t: AMD EPYC 9V45 96-Core Processor",
+      "affinity": [
+        0
+      ],
+      "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+    },
+    "pairs": 2,
+    "boot_wait": "wfi",
+    "icount": "shift=4,sleep=on",
+    "results": {
+      "icount": {
+        "base": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 54,
+          "boot_wait": "wfi",
+          "boot_count": 18,
+          "busy_count": 36,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 507.0,
+              "p95": 527,
+              "p99": 527,
+              "max": 527
+            },
+            "entry_late": {
+              "median": 4.0,
+              "p95": 12385,
+              "p99": 17566,
+              "max": 17566
+            },
+            "entry_late_wfi": {
+              "median": 11247.0,
+              "p95": 17566,
+              "p99": 17566,
+              "max": 17566
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 77.0,
+              "p95": 77,
+              "p99": 77,
+              "max": 77
+            },
+            "gic_ack": {
+              "median": 13.0,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "irq_dispatch": {
+              "median": 19.0,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 20.0,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "timer_rearm": {
+              "median": 16.0,
+              "p95": 16,
+              "p99": 16,
+              "max": 16
+            },
+            "timer_bookkeeping": {
+              "median": 27.0,
+              "p95": 27,
+              "p99": 27,
+              "max": 27
+            },
+            "gic_eoi": {
+              "median": 25.0,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "post_eoi": {
+              "median": 310.0,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        },
+        "candidate": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 54,
+          "boot_wait": "wfi",
+          "boot_count": 18,
+          "busy_count": 36,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 486.0,
+              "p95": 506,
+              "p99": 506,
+              "max": 506
+            },
+            "entry_late": {
+              "median": 4.0,
+              "p95": 92327,
+              "p99": 136391,
+              "max": 136391
+            },
+            "entry_late_wfi": {
+              "median": 12652.5,
+              "p95": 136391,
+              "p99": 136391,
+              "max": 136391
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 79.0,
+              "p95": 79,
+              "p99": 79,
+              "max": 79
+            },
+            "gic_ack": {
+              "median": 11.0,
+              "p95": 11,
+              "p99": 11,
+              "max": 11
+            },
+            "irq_dispatch": {
+              "median": 19.0,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 15.0,
+              "p95": 15,
+              "p99": 15,
+              "max": 15
+            },
+            "timer_rearm": {
+              "median": 14.0,
+              "p95": 14,
+              "p99": 14,
+              "max": 14
+            },
+            "timer_bookkeeping": {
+              "median": 25.0,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "gic_eoi": {
+              "median": 13.0,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "post_eoi": {
+              "median": 310.0,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        }
+      }
+    },
+    "limitations": "Instrumented probe, no serial in IRQ; entry stamp follows initial x0/x1 save, return excludes final restore/ERET. Brackets include instrumentation and adjacent instructions; timer_rearm includes mode decision, GIC EOI includes both DSBs. Lateness includes delivery, masking, WFI clock warp/host scheduling; not physical WCET. First 3 samples excluded, first is positive control. Early delays retained raw, only clamped for distribution.",
+    "boots": [
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 1528.898146,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 1454.335913,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 1495.39977,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 1447.803782,
+        "frequency": 62500000,
+        "warmup": 3
+      }
+    ],
+    "raw_csv": "irq-fases-ff90b53-controls.csv",
+    "protocol_source_sha256": "43c87b8114c97da662b86ebb52ef76514bde72cd188ca8c8438ce67743b3ec6f"
+  },
+  "spin-control": {
+    "schema": "NanoBench-irq-phases-v1",
+    "base_sha": "ff90b53f2f72d2d0cef34213f18386b803891dba",
+    "candidate_sha": "local-inline-working-tree",
+    "elf_sha256": {
+      "base": "7bdbafa45e8ba378a51bfb1954e2e52fe342db8e0965284ffe73c906ee9519c0",
+      "candidate": "a75a9ca6c613e453f58aa363a8f419f00995fe1dad7c8787bccfb3cc31184bfb"
+    },
+    "host": {
+      "machine": "x86_64",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "cpu": "model name\t: AMD EPYC 9V45 96-Core Processor",
+      "affinity": [
+        0
+      ],
+      "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+    },
+    "pairs": 2,
+    "boot_wait": "spin",
+    "icount": "shift=4,sleep=on",
+    "results": {
+      "icount": {
+        "base": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 54,
+          "boot_wait": "spin",
+          "boot_count": 18,
+          "busy_count": 36,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 507.0,
+              "p95": 527,
+              "p99": 527,
+              "max": 527
+            },
+            "entry_late": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "entry_late_spin": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 77.0,
+              "p95": 77,
+              "p99": 77,
+              "max": 77
+            },
+            "gic_ack": {
+              "median": 13.0,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "irq_dispatch": {
+              "median": 19.0,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 20.0,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "timer_rearm": {
+              "median": 16.0,
+              "p95": 16,
+              "p99": 16,
+              "max": 16
+            },
+            "timer_bookkeeping": {
+              "median": 27.0,
+              "p95": 27,
+              "p99": 27,
+              "max": 27
+            },
+            "gic_eoi": {
+              "median": 25.0,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "post_eoi": {
+              "median": 310.0,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        },
+        "candidate": {
+          "unit": "virtual counter ticks",
+          "frequency": 62500000,
+          "count": 54,
+          "boot_wait": "spin",
+          "boot_count": 18,
+          "busy_count": 36,
+          "early_entries": 0,
+          "masked_control_ticks": [
+            62511,
+            62511
+          ],
+          "expected_hold_ticks": 62500,
+          "metrics": {
+            "window": {
+              "median": 486.0,
+              "p95": 506,
+              "p99": 506,
+              "max": 506
+            },
+            "entry_late": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "entry_late_spin": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "entry_late_busy": {
+              "median": 4.0,
+              "p95": 4,
+              "p99": 4,
+              "max": 4
+            },
+            "vector_to_ack": {
+              "median": 79.0,
+              "p95": 79,
+              "p99": 79,
+              "max": 79
+            },
+            "gic_ack": {
+              "median": 11.0,
+              "p95": 11,
+              "p99": 11,
+              "max": 11
+            },
+            "irq_dispatch": {
+              "median": 19.0,
+              "p95": 19,
+              "p99": 19,
+              "max": 19
+            },
+            "timer_status": {
+              "median": 15.0,
+              "p95": 15,
+              "p99": 15,
+              "max": 15
+            },
+            "timer_rearm": {
+              "median": 14.0,
+              "p95": 14,
+              "p99": 14,
+              "max": 14
+            },
+            "timer_bookkeeping": {
+              "median": 25.0,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "gic_eoi": {
+              "median": 13.0,
+              "p95": 13,
+              "p99": 13,
+              "max": 13
+            },
+            "post_eoi": {
+              "median": 310.0,
+              "p95": 330,
+              "p99": 330,
+              "max": 330
+            }
+          }
+        }
+      }
+    },
+    "limitations": "Instrumented probe, no serial in IRQ; entry stamp follows initial x0/x1 save, return excludes final restore/ERET. Brackets include instrumentation and adjacent instructions; timer_rearm includes mode decision, GIC EOI includes both DSBs. Lateness includes delivery, masking, WFI clock warp/host scheduling; not physical WCET. First 3 samples excluded, first is positive control. Early delays retained raw, only clamped for distribution.",
+    "boots": [
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 0,
+        "host_ms": 599.101048,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 0,
+        "host_ms": 557.938615,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "candidate",
+        "round": 1,
+        "host_ms": 562.34554,
+        "frequency": 62500000,
+        "warmup": 3
+      },
+      {
+        "mode": "icount",
+        "profile": "base",
+        "round": 1,
+        "host_ms": 583.757243,
+        "frequency": 62500000,
+        "warmup": 3
+      }
+    ],
+    "raw_csv": "irq-fases-ff90b53-controls.csv",
+    "protocol_source_sha256": "43c87b8114c97da662b86ebb52ef76514bde72cd188ca8c8438ce67743b3ec6f"
+  },
+  "source_sha256": {
+    "src/drivers/gicv2.zig": "0b2d333a66070d37a5b3b531dde7818992db44de81712e3c847c308a5cb5c393",
+    "src/drivers/generic_timer.zig": "8a254fb782bf4a339b9f202e2145cfc3c74c8da9ff83853765799e5d1fe29cd4",
+    "benchmarks/irq_latency.py": "43c87b8114c97da662b86ebb52ef76514bde72cd188ca8c8438ce67743b3ec6f"
+  },
+  "discarded_timer_source_sha256": "731571df0a3b717f2325307d044c92c7c1c8ff6d7a67f71a38f53bd72dc09ba9"
+}

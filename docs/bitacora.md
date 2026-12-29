@@ -840,3 +840,11 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - QEMU icount: máximo repetible 562→544 ticks virtuales (-3.2%), observador 146→132, cambio FP 63→63. No es tiempo físico ni WCET. La imagen normal por ahora no cambia entre hilos EL1 reales.
 - Zig build 7/7, check/unit 58/58 (143/143); 96/96 Python. Suite estándar local 149/159 con nueve fallos de sockets QMP; repetición local de transporte FIFO 159/159, mismos oráculos y kernel. Pendiente CI estándar y hardware.
 - [Método, datos crudos, límites y reproducción](scheduler-tail-2026-12-29.md).
+
+## IRQ GICv2 y CNTP: medición por subfases (30-12-2026)
+
+- Base ff90b53. GIC IAR volatile inline, mantener EOIR con token completo y DSB SY antes/después, barreras inline. CNTP lee CTL e instala TVAL, CTL=1, ISB inline; sin cambiar el protocolo ni plazo, E/S o tickless. Se descarta variante que evitaba escribir CTL: su guard encarecía el rearme 16→18 ticks.
+- 20 arranques por propuesta, 540 cambios retenidos por propuesta en dos modos. Icount: IAR 13→11, vector→IAR completo 90→90; ISTATUS 20→15, rearme 16→14, EOI 25→13. Vector→EOI 197→176, ventana máxima 527→506. Wall P95 481.872→822.864 µs (peor), máximo 2031.008→1408.448 (menor); no atribuir causalidad temporal real a TCG compartido.
+- Control positivo 1 ms enmascarado: 62511 ticks verificados en cada icount. WFI/CPU-bound y control spin solo en probe: busy 4 ticks; spin 4; WFI variable, evidencia de efecto del reloj/entrega virtual. No se toca WFI de producción ni se afirma WCET. Se valida token INTID 30, cadena de CVAL y todas las fases.
+- Build 7/7, check/unit 58/58 (143/143), Python 102/102. Suite local estándar 149/159 con 9 fallos de sockets Unix QMP; alternativa local de transporte FIFO 159/159, mismos oráculos y kernel. Pendiente Actions de punta y hardware (aplazado).
+- [Método, resultados y CSV crudos](irq-gic-cntp-2026-12-30.md).

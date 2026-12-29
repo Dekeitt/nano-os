@@ -42,7 +42,11 @@ pub fn start() void {
 /// Solo el manejador IRQ llama a esta función; no hace I/O serie.
 pub fn onInterrupt() bool {
     // ISTATUS (bit 2) confirma que el comparador físico realmente expiró.
-    if ((cpu.nano_timer_control() & (1 << 2)) == 0) return false;
+    const control = asm volatile ("mrs %[value], cntp_ctl_el0"
+        : [value] "=r" (-> u64)
+        :
+        : .{ .memory = true });
+    if ((control & (1 << 2)) == 0) return false;
     if (options.idle_tickless and modeStorage().* == .deadline) {
         cpu.nano_timer_disable();
         modeStorage().* = .stopped;
@@ -50,7 +54,13 @@ pub fn onInterrupt() bool {
         cpu.nano_timer_disable();
         modeStorage().* = .io_expired;
     } else {
-        cpu.nano_timer_program(interval); // Desactiva nivel IRQ rearmando el comparador.
+        // Mismo protocolo que nano_timer_program: mover TVAL, habilitar
+        // y desenmascarar CNTP, y sincronizar antes de finalizar la IRQ.
+        // Evitar la frontera de llamada en el camino periódico.
+        asm volatile ("msr cntp_tval_el0, %[ticks]; msr cntp_ctl_el0, %[enabled]; isb"
+            :
+            : [ticks] "r" (interval), [enabled] "r" (@as(u64, 1))
+            : .{ .memory = true });
     }
     tickStorage().* = tickStorage().* +% 1;
     return true;

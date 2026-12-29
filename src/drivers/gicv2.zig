@@ -63,7 +63,7 @@ pub fn enableConsoleWake(id: u32) void {
 }
 
 /// Leer IAR cambia una interrupción pendiente a activa.
-pub fn acknowledge() u32 {
+pub inline fn acknowledge() u32 {
     return iface(0x00c).*;
 }
 
@@ -78,9 +78,11 @@ pub fn isSpecial(id: u32) bool {
 
 /// La fuente de nivel debe quedar desactivada antes de finalizar la IRQ.
 pub fn end(token: u32) void {
-    cpu.nano_dsb();
+    // Mismas barreras completas antes/después de EOI, sin dos llamadas
+    // al helper de ensamblador. No adelantar EOIR al rearme de la fuente.
+    asm volatile ("dsb sy" ::: .{ .memory = true });
     iface(0x010).* = token; // GICC_EOIR: conservar token completo.
-    cpu.nano_dsb();
+    asm volatile ("dsb sy" ::: .{ .memory = true });
 }
 
 /// Configurar únicamente un SPI de un transporte validado por DTB, IRQ

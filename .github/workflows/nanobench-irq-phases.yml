@@ -1,0 +1,80 @@
+name: NanoBench GIC and CNTP IRQ phases
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/drivers/gicv2.zig'
+      - 'src/drivers/generic_timer.zig'
+      - 'src/arch/aarch64/exceptions.zig'
+      - 'src/arch/aarch64/vectors.S'
+      - 'src/arch/aarch64/cpu.S'
+      - 'src/arch/aarch64/cpu.zig'
+      - 'src/scheduler/**'
+      - 'benchmarks/irq_latency.py'
+      - 'benchmarks/test_irq_latency.py'
+      - 'benchmarks/instrument_kernel.py'
+      - '.github/workflows/nanobench-irq-phases.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: wall
+            wait: wfi
+            pairs: 5
+          - mode: icount
+            wait: wfi
+            pairs: 5
+          - mode: icount
+            wait: spin
+            pairs: 2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BASE_SHA: ff90b53f2f72d2d0cef34213f18386b803891dba
+      MODE: ${{ matrix.mode }}
+      WAIT_PROFILE: ${{ matrix.wait }}
+      PAIRS: ${{ matrix.pairs }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+        with:
+          packages: qemu-system-arm
+          zig: true
+      - name: Validate IRQ trace, deadline chain and positive control
+        run: python3 -m unittest discover -s benchmarks -p test_irq_latency.py
+      - name: Build disposable instrumented source trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in base candidate; do
+            sha="$BASE_SHA"
+            if [[ "$variant" == candidate ]]; then sha="$GITHUB_SHA"; fi
+            tree="$RUNNER_TEMP/irq-$variant"
+            mkdir "$tree"
+            git archive "$sha" | tar -x -C "$tree"
+            python3 benchmarks/irq_latency.py prepare --boot-wait "$WAIT_PROFILE" "$tree"
+            (cd "$tree"; zig build probe-image)
+          done
+      - name: Alternate same-host A/B boots
+        shell: bash
+        run: |
+          set -euo pipefail
+          core="$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')"
+          taskset -c "$core" python3 benchmarks/irq_latency.py run --base "$RUNNER_TEMP/irq-base/zig-out/bin/nano-probe.elf" --candidate "$RUNNER_TEMP/irq-candidate/zig-out/bin/nano-probe.elf" --base-sha "$BASE_SHA" --candidate-sha "$GITHUB_SHA" --pairs "$PAIRS" --mode "$MODE" --boot-wait "$WAIT_PROFILE" --output "$RUNNER_TEMP/irq-phases.json" --logs "$RUNNER_TEMP/irq-phase-logs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve reports and serial transcripts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nanobench-irq-phases-${{ matrix.mode }}-${{ matrix.wait }}
+          path: |
+            ${{ runner.temp }}/irq-phases.json
+            ${{ runner.temp }}/irq-phases.partial.json
+            ${{ runner.temp }}/irq-phase-logs/
+          retention-days: 90
