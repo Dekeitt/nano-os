@@ -32,8 +32,9 @@ jobs:
           persist-credentials: false
       - name: Host protocol tests
         run: |
-          echo "OUT=$RUNNER_TEMP/historical" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/historical"
+          OUT="$RUNNER_TEMP/historical"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          mkdir -p "$OUT"
           sudo apt-get update
           sudo apt-get install -y python3-pexpect
           /usr/bin/python3 -m unittest discover -s benchmarks -p test_historical_campaign.py
