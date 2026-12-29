@@ -1,8 +1,8 @@
 # Cola de latencia del planificador EL1 — 29-12-2026
 
 Base exacta: 5712b7a15d2357ca2dc31f5d7ed0c0bcf7c19267. Candidato local identificado
-por SHA-256 de ELF instrumentado y fuentes en el [informe](../benchmarks/results/scheduler-tail-5712b7a-ab.json).
-[600 muestras brutas, incluido calentamiento](../benchmarks/results/scheduler-tail-5712b7a-ab.csv).
+por SHA-256 de ELF instrumentado y fuentes en el [informe](../benchmarks/verification/scheduler-tail-5712b7a-ab.json).
+[600 muestras brutas, incluido calentamiento](../benchmarks/verification/scheduler-tail-5712b7a-ab.csv).
 
 ## Cambios
 
