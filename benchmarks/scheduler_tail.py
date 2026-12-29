@@ -113,14 +113,16 @@ def run(a):
     a.logs.mkdir(parents=True, exist_ok=True)
     artifacts = dict(base=a.base.resolve(), candidate=a.candidate.resolve())
     rounds = []
-    for mode in MODES:
+    modes = MODES if a.mode == "all" else (a.mode,)
+    icount_arg = f"shift=4,sleep={a.icount_sleep}"
+    for mode in modes:
         for index in range(a.pairs):
             order = PROFILES if index%2==0 else PROFILES[::-1]
             for profile in order:
                 tag = f"{mode}-{index}-{profile}"
                 cmd = normal_command(str(artifacts[profile]), 32)
                 if mode == "icount":
-                    cmd += ["-icount", "shift=4,sleep=off"]
+                    cmd += ["-icount", icount_arg]
                 data, ms = capture(cmd, SCHED_MARKER, timeout=60)
                 (a.logs/f"{tag}.log").write_bytes(data)
                 validate_boot(data, 32, True)
@@ -128,13 +130,13 @@ def run(a):
                 rounds.append(dict(mode=mode, round=index, profile=profile, host_ms=ms, report=r))
                 print("NB TAIL", tag, "max ticks", max(s["window_ticks"] for s in r["samples"][r["warmup"]:]), flush=True)
                 a.output.with_suffix(".partial.json").write_text(json.dumps(rounds)+"\n")
-    results = {m:{p:summarize(rounds,m,p) for p in PROFILES} for m in MODES}
+    results = {m:{p:summarize(rounds,m,p) for p in PROFILES} for m in modes}
     report = dict(schema=1, base_sha=a.base_sha, candidate_sha=a.candidate_sha,
                   elf_sha256={k:hashlib.sha256(v.read_bytes()).hexdigest() for k,v in artifacts.items()},
                   host=dict(machine=platform.machine(), platform=platform.platform(),
                     cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),
                     affinity=sorted(os.sched_getaffinity(0)),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
-                  pairs=a.pairs, icount="shift=4,sleep=off", rounds=rounds, results=results,
+                  pairs=a.pairs, icount=icount_arg if "icount" in modes else None, rounds=rounds, results=results,
                   limitations="Instrumented probe, not production ELF, no I/O in IRQ. Vector excludes initial/final GPR operations/ERET. Virtual icount ticks approximate guest work; not cycles. Normal TCG counter includes host stalls. Never infer physical WCET. Early deadlines retained raw and counted; lateness distribution clamps only negative values to zero. First 3 samples warmup per boot; no outlier deletion.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
     for mode,profiles in results.items():
@@ -153,6 +155,9 @@ def main():
         q.add_argument("--"+x,type=Path,required=True)
     q.add_argument("--base-sha",required=True);q.add_argument("--candidate-sha",required=True)
     q.add_argument("--pairs",type=int,default=5)
+    q.add_argument("--mode",choices=("all",*MODES),default="all")
+    q.add_argument("--icount-sleep",choices=("on","off"),default="on",
+                   help="Allow QEMU clock warp when the guest is idle; phase measurements are active IRQ work.")
     a=p.parse_args()
     if a.action=="prepare": prepare(a.archive,a.worker)
     else:

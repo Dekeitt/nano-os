@@ -14,10 +14,15 @@ permissions:
   contents: read
 jobs:
   phases:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wall, icount]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       BASE_SHA: 5712b7a15d2357ca2dc31f5d7ed0c0bcf7c19267
+      MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -42,17 +47,17 @@ jobs:
             python3 benchmarks/scheduler_tail.py prepare "$tree" --worker "$GITHUB_WORKSPACE/src/arch/aarch64/scheduler_probe.S"
             (cd "$tree"; zig build probe-image)
           done
-      - name: Alternate A/B boots (wall and virtual instruction clock)
+      - name: Alternate A/B boots (one clock per independent job)
         shell: bash
         run: |
           set -euo pipefail
           core="$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')"
-          taskset -c "$core" python3 benchmarks/scheduler_tail.py run --base "$RUNNER_TEMP/scheduler-base/zig-out/bin/nano-probe.elf" --candidate "$RUNNER_TEMP/scheduler-candidate/zig-out/bin/nano-probe.elf" --base-sha "$BASE_SHA" --candidate-sha "$GITHUB_SHA" --pairs 5 --output "$RUNNER_TEMP/scheduler-tail.json" --logs "$RUNNER_TEMP/scheduler-tail-logs" | tee -a "$GITHUB_STEP_SUMMARY"
+          taskset -c "$core" python3 benchmarks/scheduler_tail.py run --base "$RUNNER_TEMP/scheduler-base/zig-out/bin/nano-probe.elf" --candidate "$RUNNER_TEMP/scheduler-candidate/zig-out/bin/nano-probe.elf" --base-sha "$BASE_SHA" --candidate-sha "$GITHUB_SHA" --pairs 5 --mode "$MODE" --icount-sleep on --output "$RUNNER_TEMP/scheduler-tail.json" --logs "$RUNNER_TEMP/scheduler-tail-logs" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preserve phase samples and raw serial logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nanobench-scheduler-tail
+          name: nanobench-scheduler-tail-${{ matrix.mode }}
           path: |
             ${{ runner.temp }}/scheduler-tail.json
             ${{ runner.temp }}/scheduler-tail.partial.json

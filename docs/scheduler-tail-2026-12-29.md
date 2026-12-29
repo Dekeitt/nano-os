@@ -69,3 +69,20 @@ muestras y el transcript; no falla por picos wall de un runner compartido.
 este entorno; se repitió con transporte FIFO local para QMP (sin alterar los
 oráculos funcionales ni el kernel): 159/159 pasos y 143/143 tests Zig. La ejecución estándar de CI sigue siendo
 necesaria antes de fusionar. No se ha medido en placa real.
+
+## Repetición Actions y compatibilidad de QEMU
+
+La primera [ejecución de fases](https://github.com/Dekeitt/nano-os/actions/runs/52629509920)
+completó 10 arranques wall: máximo base 7680 ticks (122.880 µs), candidato
+5126 ticks (82.016 µs). Conservó los logs y JSON parcial. El primer arranque
+icount en el runner agotó el timeout después de iniciar el temporizador con
+sleep=off; no es una medición determinista válida. Se separan los modos en
+dos trabajos y se habilita el reposo del reloj virtual (shift=4,sleep=on,
+configurable), sin cambiar la ventana de IRQ ni intentar ocultar fallos.
+Repetición local de compatibilidad con QEMU 10.0.13: un arranque de cada ELF
+con sleep=on validó todas las comprobaciones y reprodujo 562→544 ticks.
+Pendiente completar el modo icount en el runner.
+
+La nueva interfaz de modo independiente también pasó dos pares alternados
+(sleep=on, 54 cambios retenidos por perfil): ventana máxima de 562→544, mediana
+542→524 ticks; los 96 tests Python siguen correctos.
