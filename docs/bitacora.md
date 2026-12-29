@@ -822,3 +822,11 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Las dos campañas nuevas solo se lanzan a mano, para no gastar minutos de Actions.
 - Suites completas: 160/160 en Small y 159/159 en Debug, 143 pruebas Zig. Escritorio
   completo con 216, 224, 256 y 512 KiB. Sin CI de GitHub ni placa real.
+
+## Planificador EL1: diagnóstico de los picos (29-12-2026)
+
+- Base 5712b7a. Unificar el cambio SIMD completo y evitar copiar 464 bytes para observar 32 en la autoprueba. Reforzar comprobación q4–q30, ambas mitades; sin quitar canarios, cambiar ABI ni política.
+- 20 arranques alternados, 540 cambios medidos tras calentamiento. TCG wall: P95 1961.088→415.088 µs, máximo 37620.208→2479.168 µs. El 98.55% del pico base ocurrió en entrada/rearme/EOI; fuerte ruido del host, no atribuir toda la diferencia al kernel.
+- QEMU icount: máximo repetible 562→544 ticks virtuales (-3.2%), observador 146→132, cambio FP 63→63. No es tiempo físico ni WCET. La imagen normal por ahora no cambia entre hilos EL1 reales.
+- Zig build 7/7, check/unit 58/58 (143/143); 96/96 Python. Suite estándar local 149/159 con nueve fallos de sockets QMP; repetición local de transporte FIFO 159/159, mismos oráculos y kernel. Pendiente CI estándar y hardware.
+- [Método, datos crudos, límites y reproducción](scheduler-tail-2026-12-29.md).
