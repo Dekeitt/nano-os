@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(inputs.include_unvalidated && '["nano","unix-v6","msdos-mt-beta","ctss","multics"]' || '["nano","unix-v6"]') }}
+        system: ${{ fromJSON(inputs.include_unvalidated && '["nano","unix-v6","unix-v7","msdos-mt-beta","ctss","multics"]' || '["nano","unix-v6","unix-v7"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -58,10 +58,10 @@ jobs:
           cp benchmarks/historical/nano.zig "$RUNNER_TEMP/hist-nano/benchmarks/nano_el0/main.zig"
           (cd "$RUNNER_TEMP/hist-nano"; zig build shell-image -Dcompute-benchmark=true)
           /usr/bin/python3 benchmarks/historical/campaign.py "$SYSTEM" --input "$RUNNER_TEMP/hist-nano/zig-out/bin/nano-shell.elf" --revision "$GITHUB_SHA" --source 'NanoOS isolated shell demo, QEMU TCG' --output "$OUT/report.json" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: UNIX V6 SIMH (source kit, educational use)
-        if: matrix.system == 'unix-v6'
+      - name: Build pinned PDP-11 SIMH for UNIX V6/V7
+        if: matrix.system == 'unix-v6' || matrix.system == 'unix-v7'
         run: |
-          sudo apt-get install -y build-essential libpcre2-dev libedit-dev
+          sudo apt-get install -y build-essential libpcre2-dev libedit-dev unzip
           revision=87eb7d5e96f9ce0ee6ac183e20160e5c486b0712
           work="$RUNNER_TEMP/simh"
           git init "$work"
@@ -69,11 +69,24 @@ jobs:
           git -C "$work" checkout --detach FETCH_HEAD
           test "$(git -C "$work" rev-parse HEAD)" = "$revision"
           make -C "$work" -j2 pdp11
-          export PATH="$work/BIN:$PATH"
+          echo "$work/BIN" >> "$GITHUB_PATH"
           printf '%s\n' "$revision" > "$OUT/emulator-version.txt"
+      - name: UNIX V6 SIMH (source kit, educational use)
+        if: matrix.system == 'unix-v6'
+        run: |
+          revision="$(cat "$OUT/emulator-version.txt")"
           curl --fail --location --retry 2 --max-time 120 --max-filesize 50000000             https://simh.trailing-edge.com/kits/uv6swre.zip -o "$RUNNER_TEMP/unix-v6.zip"
           printf '%s  %s\n' 7bb16343d280a888bbc387719e8e7a5c5c4aef0af368b0e9ef903aa692a26b91 "$RUNNER_TEMP/unix-v6.zip" | tee "$OUT/source.sha256" | sha256sum -c -
           /usr/bin/python3 benchmarks/historical/campaign.py "$SYSTEM" --input "$RUNNER_TEMP/unix-v6.zip" --revision "$GITHUB_SHA" --source "SIMH $revision, uv6swre.zip pinned, scratch RK05" --output "$OUT/report.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: UNIX V7 SIMH (Caldera licensed source kit, count guest instructions)
+        if: matrix.system == 'unix-v7'
+        run: |
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 50000000 https://simh.trailing-edge.com/kits/uv7swre.zip -o "$RUNNER_TEMP/unix-v7.zip"
+          printf '%s  %s\n' 849138fba585723dff7c346d4f5ab3eb3b19dfafcd073ce877cbc099349eb8b6 "$RUNNER_TEMP/unix-v7.zip" | tee "$OUT/source.sha256" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/unix-v7.zip" unix_v7_rl.dsk > "$RUNNER_TEMP/unix_v7_rl.dsk"
+          printf '%s  %s\n' 235426852d2fdc2b7b3432f46bb2174d579a6e730f84d66f1464a2ae564a1c81 "$RUNNER_TEMP/unix_v7_rl.dsk" | tee "$OUT/disk.sha256" | sha256sum -c -
+          /usr/bin/python3 benchmarks/historical/unix7.py --disk "$RUNNER_TEMP/unix_v7_rl.dsk" --ram-kib 256 --output "$OUT/report.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -F '"status": "measured"' "$OUT/report.json"
       - name: Microsoft multitasking DOS beta, published image
         if: matrix.system == 'msdos-mt-beta'
         run: |
