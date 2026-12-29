@@ -1,0 +1,152 @@
+name: NanoBench direct ARM64 RTOS comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'benchmarks/direct_campaign.py'
+      - 'benchmarks/test_direct_campaign.py'
+      - '.github/workflows/nanobench-direct-rtos.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'benchmarks/direct_campaign.py'
+      - 'benchmarks/test_direct_campaign.py'
+      - '.github/workflows/nanobench-direct-rtos.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Preparar herramientas
+        uses: ./.github/actions/setup-tools
+        with:
+          packages: qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu cmake ninja-build device-tree-compiler python3-venv
+          zig: true
+      - name: Host campaign tests
+        run: python3 -m unittest discover -s benchmarks -p test_direct_campaign.py
+      - name: Fetch pinned FreeRTOS kernel
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/freertos"
+          git -C "$RUNNER_TEMP/freertos" fetch --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git dbf70559b27d39c1fdb68dfb9a32140b6a6777a0
+          git -C "$RUNNER_TEMP/freertos" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/freertos" rev-parse HEAD)" = dbf70559b27d39c1fdb68dfb9a32140b6a6777a0
+          git -C "$RUNNER_TEMP/freertos" rev-parse HEAD > "$RUNNER_TEMP/freertos-revision.txt"
+          aarch64-linux-gnu-gcc --version > "$RUNNER_TEMP/freertos-toolchain.txt"
+      - name: Build and verify static tasks and timer
+        shell: bash
+        run: |
+          k="$RUNNER_TEMP/freertos"
+          port="$k/portable/GCC/ARM_AARCH64"
+          aarch64-linux-gnu-gcc -O2 -DGUEST -ffreestanding -fno-builtin -fno-stack-protector -mgeneral-regs-only -fno-pie -ffunction-sections -fdata-sections -nostdlib -static -no-pie -Ibenchmarks/freertos -I"$k/include" -I"$port" \
+            -Wl,--gc-sections,-T,benchmarks/freertos/link.ld \
+            benchmarks/freertos/start.S benchmarks/freertos/main.c benchmarks/baremetal/work.S \
+            "$k/tasks.c" "$k/list.c" "$port/port.c" "$port/portASM.S" \
+            -lgcc -o "$RUNNER_TEMP/freertos.elf"
+          python3 benchmarks/baremetal/run.py "$RUNNER_TEMP/freertos.elf" freertos | tee "$RUNNER_TEMP/freertos.json"
+      - name: Fetch pinned ThreadX kernel
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/threadx"
+          git -C "$RUNNER_TEMP/threadx" fetch --depth 1 https://github.com/eclipse-threadx/threadx.git 06dabb0ad0403f59889ce85eeb3d48dbd9d3759b
+          git -C "$RUNNER_TEMP/threadx" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/threadx" rev-parse HEAD)" = 06dabb0ad0403f59889ce85eeb3d48dbd9d3759b
+          git -C "$RUNNER_TEMP/threadx" rev-parse HEAD > "$RUNNER_TEMP/threadx-revision.txt"
+          aarch64-linux-gnu-gcc --version > "$RUNNER_TEMP/threadx-toolchain.txt"
+      - name: Build and verify static threads and timer
+        shell: bash
+        run: |
+          k="$RUNNER_TEMP/threadx"
+          port="$k/ports/cortex_a53/gnu"
+          aarch64-linux-gnu-gcc -O2 -DEL1 -DTX_ENABLE_WFI -DTX_TIMER_TICKS_PER_SECOND=10 -ffreestanding -fno-builtin -fno-stack-protector -mgeneral-regs-only -mno-outline-atomics -fno-pie -ffunction-sections -fdata-sections -nostdlib -static -no-pie -I"$k/common/inc" -I"$port/inc" \
+            -Wl,--gc-sections,-T,benchmarks/threadx/link.ld \
+            benchmarks/threadx/start.S benchmarks/threadx/main.c benchmarks/baremetal/work.S \
+            "$k"/common/src/*.c "$port"/src/*.S "$port"/src/*.c \
+            -lgcc -o "$RUNNER_TEMP/threadx.elf"
+          python3 benchmarks/baremetal/run.py "$RUNNER_TEMP/threadx.elf" threadx | tee "$RUNNER_TEMP/threadx.json"
+      - name: Create Python environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Fetch Zephyr v4.1.0 and manifest modules
+        run: |
+          pip install west==1.3.0
+          west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.1.0 "$RUNNER_TEMP/zws"
+          cd "$RUNNER_TEMP/zws"
+          west update
+          pip install -r zephyr/scripts/requirements-base.txt
+          # west manifest --freeze fails on inactive, uncloned optional modules.
+          west manifest --resolve > "$RUNNER_TEMP/zephyr-manifest.yml"
+          python3 "$GITHUB_WORKSPACE/benchmarks/zephyr/revisions.py" "$RUNNER_TEMP/zephyr-revisions.json"
+          pip freeze > "$RUNNER_TEMP/zephyr-python.txt"
+          aarch64-linux-gnu-gcc --version
+          qemu-system-aarch64 --version
+      - name: Build Cortex-A53
+        env:
+          ZEPHYR_TOOLCHAIN_VARIANT: cross-compile
+          CROSS_COMPILE: /usr/bin/aarch64-linux-gnu-
+        run: |
+          app="$GITHUB_WORKSPACE/benchmarks/zephyr"
+          cd "$RUNNER_TEMP/zws"
+          west build -b qemu_cortex_a53 "$app" -d "$RUNNER_TEMP/zbuild" -- -DEXTRA_CFLAGS=-mno-outline-atomics
+      - name: Measure shared workload (native GICv3 profile)
+        shell: bash
+        run: |
+          python3 benchmarks/baremetal/run.py "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" zephyr | tee "$RUNNER_TEMP/zephyr.json"
+      - name: Build NanoOS and bare metal references on this runner
+        shell: bash
+        run: |
+          zig cc -target aarch64-freestanding-none -O2 -DNB_MMU -ffreestanding -fno-stack-protector -nostdlib -Wl,-T,benchmarks/baremetal/link_mmu.ld benchmarks/baremetal/start_mmu.S benchmarks/baremetal/main.c benchmarks/baremetal/work.S -o "$RUNNER_TEMP/baremetal-mmu.elf"
+          mkdir "$RUNNER_TEMP/nano-compute-src"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/nano-compute-src"
+          cd "$RUNNER_TEMP/nano-compute-src"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("src/arch/aarch64/boot.S")
+          s=p.read_text()
+          anchor="    msr cpacr_el1, x1"
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,anchor+"\n    mrs x1, cntkctl_el1\n    orr x1, x1, #1\n    msr cntkctl_el1, x1"))
+          PY
+          zig build shell-image -Dcompute-benchmark=true
+      - name: Record guest source and toolchain provenance
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/direct-source.txt"
+          git rev-parse HEAD:src HEAD:apps >> "$RUNNER_TEMP/direct-source.txt"
+          zig version >> "$RUNNER_TEMP/direct-source.txt"
+          sha256sum benchmarks/baremetal/work.S "$RUNNER_TEMP/baremetal-mmu.elf" "$RUNNER_TEMP/freertos.elf" "$RUNNER_TEMP/threadx.elf" "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" "$RUNNER_TEMP/nano-compute-src/zig-out/bin/nano-shell.elf" > "$RUNNER_TEMP/direct-hashes.txt"
+      - name: Thirty balanced rounds on the same host
+        run: |
+          python3 benchmarks/direct_campaign.py --bare-mmu "$RUNNER_TEMP/baremetal-mmu.elf" --nano "$RUNNER_TEMP/nano-compute-src/zig-out/bin/nano-shell.elf" --freertos "$RUNNER_TEMP/freertos.elf" --threadx "$RUNNER_TEMP/threadx.elf" --zephyr "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" --repeats 3 --output "$RUNNER_TEMP/direct-rtos.json" --logs "$RUNNER_TEMP/direct-rtos-logs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve reports and provenance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nanobench-direct-rtos
+          path: |
+            ${{ runner.temp }}/direct-rtos.json
+            ${{ runner.temp }}/direct-rtos-logs/
+            ${{ runner.temp }}/direct-source.txt
+            ${{ runner.temp }}/direct-hashes.txt
+            ${{ runner.temp }}/freertos.json
+            ${{ runner.temp }}/freertos-revision.txt
+            ${{ runner.temp }}/freertos-toolchain.txt
+            ${{ runner.temp }}/threadx.json
+            ${{ runner.temp }}/threadx-revision.txt
+            ${{ runner.temp }}/threadx-toolchain.txt
+            ${{ runner.temp }}/zephyr.json
+            ${{ runner.temp }}/zephyr-manifest.yml
+            ${{ runner.temp }}/zephyr-revisions.json
+            ${{ runner.temp }}/zephyr-python.txt
+            ${{ runner.temp }}/zbuild/zephyr/.config
+          include-hidden-files: true
+          retention-days: 90
