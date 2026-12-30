@@ -85,14 +85,14 @@
       "name": "MS-DOS multitasking beta 1.00",
       "architecture": "x86",
       "status": "experimental",
-      "notes": "Microsoft v4.0-ozzie, based on DOS 2 sources, not retail DOS 4 or 6.22. Pinned floppy and COM workload; pending CI.",
+      "notes": "Microsoft v4.0-ozzie, based on DOS 2 sources, not retail DOS 4 or 6.22. Pinned floppy and COM workload; 22 bytes of its floppy driver adapted to QEMU.",
       "source": "https://github.com/microsoft/MS-DOS"
     },
     {
       "name": "CTSS (restored)",
       "architecture": "ibm-7094",
       "status": "experimental",
-      "notes": "s709 reconstruction; local login and directory listing only; pending CI.",
+      "notes": "s709 reconstruction; local login and directory listing only.",
       "source": "https://github.com/rupertl/eliza-ctss"
     },
     {
