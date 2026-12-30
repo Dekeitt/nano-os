@@ -97,6 +97,10 @@ pub const Surface = struct {
     pub fn textInside(self: *Surface, r: Region, skip: struct { x: u32, y: u32 }, scale: u32, chars: []const u8, value: u32) void {
         std.debug.assert(r.w != 0 and r.h != 0 and r.x + r.w <= self.width and r.y + r.h <= self.height);
         const right = skip.x + r.w;
+        // En locales: escribir un píxel podría cambiar los campos, y se releerían.
+        const pixels = self.pixels;
+        const stride = self.stride;
+        const paint = color(value);
         for (chars, 0..) |c, i| {
             const start = @as(u32, @intCast(i)) * font.advance * scale;
             if (start >= right) break;
@@ -114,9 +118,9 @@ pub const Surface = struct {
                 while (left != 0) {
                     const column = @clz(left);
                     left ^= @as(u32, 1 << 31) >> @intCast(column);
-                    self.pixels[row +% column] = color(value);
+                    pixels[row +% column] = paint;
                 }
-                row +%= self.stride;
+                row +%= stride;
             }
         }
         self.mark(r);
