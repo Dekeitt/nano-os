@@ -89,9 +89,8 @@ orden: los datos llegan al disco antes que las FAT.
 | Sesión completa, instrucciones | 512.924 | 508.917 |
 
 - Con la nota corta no hay mejora de tiempo, solo una lectura menos. Que saliese más lenta
-  que la llena era del banco: [corregido en el hito 37](39-save-tail-and-campaigns.md).
-- Una muestra nueva de la nota llena tardó 38 ms. La causa no está demostrada; no se ha
-  repetido en los 2.800 guardados del hito 37.
+  que la llena era del banco: [corregido en el hito 37](40-disk-faults-and-campaigns.md).
+- Una muestra nueva de la nota llena tardó 38 ms. Investigado después: [39](39-save-tail.md).
 - El `cp` de la shell alterna lecturas y escrituras de 256 B, así que apenas agrupa.
 
 **Descartado:**
@@ -146,7 +145,7 @@ En local se han medido las partes de NanoOS, 12 rondas equilibradas por medida:
 `info` es un 5 % más lenta que en H29 en las 12 rondas; el salto ya estaba en H30. El
 cambio de hilo varía hasta 2,3 veces entre arranques y no permite ordenar versiones.
 Las de Zephyr, FreeRTOS y ThreadX están en el
-[hito 37](39-save-tail-and-campaigns.md).
+[hito 37](40-disk-faults-and-campaigns.md).
 
 ## Reproducir
 

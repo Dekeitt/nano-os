@@ -6,6 +6,22 @@ import statistics
 import sys
 from pathlib import Path
 
+# What each metric measures, when that has changed. A report without a revision predates
+# this table and counts as 1. Bump it whenever the workload, not the kernel, changes.
+#   ipc/roundtrip-64 r2 (30-12-2026): the peer also blocks after the last batch. In r1 the
+#   last sample of every boot included its serial output, exit and reaping.
+REVISIONS = {"ipc/roundtrip-64": 2}
+
+def revision(metric):
+    value = metric.get("revision", 1)
+    if type(value) is not int or value < 1:
+        raise ValueError("invalid workload revision")
+    return value
+
+def label(name, metric):
+    r = revision(metric)
+    return name if r == 1 else f"{name} [workload r{r}]"
+
 def distribution(samples):
     if not isinstance(samples, list) or not samples or any(type(x) not in (int,float) or not math.isfinite(x) or x < 0 for x in samples):
         raise ValueError("invalid samples")
@@ -48,12 +64,6 @@ def parse(log):
                 add(f"gpu/{mode}/{mem}/{backend}/{workload}/{metric}",values,unit,unit!="ms")
     return rows
 
-def revision(metric):
-    """What the samples of a metric mean. Reports without the field are revision 1."""
-    r=metric.get("revision",1)
-    if type(r) is not int or r<1: raise ValueError("invalid metric revision")
-    return r
-
 def compare(base, current):
     if base["schema"]!=current["schema"] or base["platform"]!=current["platform"] or base["system"]!=current["system"]:
         raise ValueError("incompatible reports")
@@ -63,9 +73,8 @@ def compare(base, current):
         if new is None or any(old[k]!=new[k] for k in ("unit","deterministic")):
             findings.append(("FAIL",key,"missing/incompatible"))
             continue
-        if revision(new)!=revision(old):
-            # Not an improvement nor a regression: the benchmark itself changed.
-            findings.append(("WARN",key,f"benchmark revision {revision(old)} -> {revision(new)}: not compared"))
+        if revision(old)!=revision(new):
+            findings.append(("SKIP",key,f"workload r{revision(old)} -> r{revision(new)}: not comparable"))
             continue
         if new["deterministic"]:
             if new["max"]>old["max"] or new["median"]>old["median"]:

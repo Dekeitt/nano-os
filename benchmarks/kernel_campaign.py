@@ -9,7 +9,7 @@ import select
 import subprocess
 import sys
 import time
-from nanobench import compare, distribution
+from nanobench import REVISIONS, compare, distribution
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests"))
 from performance import capture, normal_command
 from boot_smoke import validate as validate_boot
@@ -33,19 +33,13 @@ def scheduler_samples(data):
         raise ValueError("invalid scheduler measurements")
     return dict(frequency=freq,ticks=[t for _,t in rows],warmup=3)
 
-def ipc_revision(data):
-    """Revision printed by the guest; images built before 2026-12-31 print none."""
-    rows=re.findall(rb"^NB IPC REV (\d+)\r?$",data,re.M)
-    if len(rows)>1 or rows and int(rows[0])<2: raise ValueError("invalid IPC revision")
-    return int(rows[0]) if rows else 1
-
 def ipc_samples(data):
     freq=int(one(data,rb"^NB IPC FREQ (\d+)\r?$"))
     rows=[tuple(map(int,m)) for m in re.findall(rb"^NB IPC (\d+) (\d+) (\d+) (\d+)\r?$",data,re.M)]
     expected=[(size,batch) for size in (8,64) for batch in range(11)]
     if not freq or [(size,batch) for size,batch,_,_ in rows]!=expected or any(t<=0 or n!=4 for _,_,t,n in rows):
         raise ValueError("invalid IPC measurements")
-    return dict(frequency=freq,revision=ipc_revision(data),roundtrips_per_batch=4,warmup=1,
+    return dict(frequency=freq,roundtrips_per_batch=4,warmup=1,
                 ticks={str(size):[t for s,_,t,_ in rows if s==size] for size in (8,64)})
 
 def boot_counts(data,memory):
@@ -140,8 +134,8 @@ def main():
         hardware=host_identity()
     a.logs.mkdir(parents=True,exist_ok=True)
     metrics={}
-    def add(key,values,unit,deterministic=False,**identity):
-        metrics[key]=dict(unit=unit,deterministic=deterministic,**identity,**distribution(values))
+    def add(key,values,unit,deterministic=False):
+        metrics[key]=dict(unit=unit,deterministic=deterministic,revision=REVISIONS.get(key,1),**distribution(values))
     raw={"scheduler":[],"ipc":[],"footprint":{},"idle":[]}
     for i in range(5):
         d,_=run_boot(a.probe,32,SCHED_MARKER,lambda data: validate_boot(data,32,True),a.logs/f"scheduler-{i}.log",accel=accel)
@@ -151,11 +145,8 @@ def main():
     freqs={row["frequency"] for row in raw["scheduler"]+raw["ipc"]}
     if len(freqs)!=1: raise ValueError("guest frequency mismatch")
     add("scheduler/vector-window",[t*1e6/r["frequency"] for r in raw["scheduler"] for t in r["ticks"][3:]],"us")
-    revisions={r["revision"] for r in raw["ipc"]}
-    if len(revisions)!=1: raise ValueError("mixed IPC benchmark revisions")
-    # Revision 2 only changed what the 64 B series times.
-    for size,identity in (("8",{}),("64",dict(revision=revisions.pop()))):
-        add("ipc/roundtrip-"+size,[t*1e6/r["frequency"]/4 for r in raw["ipc"] for t in r["ticks"][size][1:]],"us",**identity)
+    for size in ("8","64"):
+        add("ipc/roundtrip-"+size,[t*1e6/r["frequency"]/4 for r in raw["ipc"] for t in r["ticks"][size][1:]],"us")
     for profile,elf,marker in (("normal",a.normal,IDLE_MARKER),("ipc",a.ipc,IPC_MARKER)):
         runs=[]
         sizes=elf_sizes(elf)
@@ -184,7 +175,7 @@ def main():
               qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0])
     report=dict(schema=1,system="NanoOS-kernel-campaign-v1",platform=json.dumps(host,sort_keys=True)+"/virt-8.2 cortex-a53 TCG Zig 0.15.2 ReleaseSmall",
                 commit=os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
-                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; ipc/roundtrip-64 revision 1 tails also include the exit of the peer; idle CPU is host QEMU process duty, not guest energy")
+                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; ipc/roundtrip-64 is workload r2 (the peer also blocks after the last batch) and is not comparable with r1, whose tail includes the peer exit; idle CPU is host QEMU process duty, not guest energy")
     if a.kvm:
         report.update(system="NanoOS-ARM64-KVM-kernel-v1",platform=json.dumps(hardware,sort_keys=True),limitations=report["limitations"]+"; physical ARM64 via KVM, virtual devices; not direct board boot or real-time certification")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

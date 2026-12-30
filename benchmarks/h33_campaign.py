@@ -12,7 +12,6 @@ import subprocess
 import sys
 
 from h30_campaign import validate_machine
-from kernel_campaign import ipc_revision
 from nanobench import distribution
 from syscall_campaign import summarize as summarize_syscalls
 from baremetal.syscall_protocol import OPS
@@ -49,8 +48,6 @@ def summarize(rounds, modes, repeats):
     plan = orders(modes, repeats)
     if [tuple(row["order"]) for row in rounds] != plan:
         raise ValueError("incomplete or unbalanced rounds")
-    if len({r.get("raw",{}).get("revision") for row in rounds for r in row["reports"].values()})>1:
-        raise ValueError("mixed benchmark revisions")
     samples = {m:[] for m in modes}
     medians = {m:[] for m in modes}
     freq = set()
@@ -124,8 +121,6 @@ def measure(kind, mode, paths, logfile):
         return {f"syscall-{op}-ns":dict(frequency=raw["frequency"], values=metrics[op]["samples"],raw=raw) for op in OPS}
     if kind=="ipc":
         raw=kernel_report(paths[mode],logfile,"ipc")
-        # Old archives bring their own parser, which does not know the revision.
-        raw["revision"]=ipc_revision(logfile.read_bytes())
         return {f"ipc-{size}-us":dict(frequency=raw["frequency"],
                 values=[t*1e6/raw["frequency"]/4 for t in raw["ticks"][size][1:]],raw=raw) for size in ("8","64")}
     if kind=="scheduler":

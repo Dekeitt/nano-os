@@ -879,21 +879,34 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   siga igual que el kernel.
 - [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
 
-## Issue #50, segunda parte: guardado lento, fallos de disco y campañas (30-12-2026)
+## El guardado de 38 ms y la referencia de IPC (30-12-2026)
+
+- Sin cambios en el kernel (`ea28ac2`). [Método, resultados y límites](39-save-tail.md).
+- **Guardar:** con el anfitrión libre, ninguno de 800 guardados pasa de 10 ms; con la CPU
+  saturada, uno tarda 41. La muestra original de 38 no guardó detalle: su causa concreta no
+  se puede demostrar.
+- **Hallazgo:** el 4 % de las notas llenas cruza un sector de FAT y hace 16 o 17 operaciones
+  en vez de 12. No se cambia.
+- **IPC de 64 B:** la métrica lleva revisión y r1 no se compara con r2. Recalculada con r2, H35
+  y H36 no se distinguen (P95 32,7 y 33,5 µs).
+- Un primer intento del programa daba por fijas las 12 operaciones y se paró en el primer
+  cruce de FAT; así se encontró.
+
+## Issue #50, segunda parte: fallos de disco, cola de IPC y campañas (30-12-2026)
 
 - Base `ea28ac2`. Sin cambios en el kernel de producción.
-- **Guardado de 38 ms:** no se ha repetido en 2.800 guardados, con y sin carga (máximo 23,9 ms).
-  Todas las peticiones recibieron su IRQ. La causa queda sin demostrar.
 - **Corrección:** la nota corta parecía más lenta que la llena porque cada arranque estrenaba
   disco. El hito 36 lo publicó sin explicarlo.
 - **Fallos de disco:** seis errores inyectados con QEMU, en el escritorio completo con 32 MiB y
   con 216 KiB. Las pruebas nativas nuevas detectan cuatro errores a propósito que antes
   escapaban; los ocultaba un disco simulado que, tras fallar una vez, fallaba siempre.
-- **IPC:** benchmark versionado y línea base recalculada, sin mejora del kernel. Medido de 1 a
-  64 B y con carga; prueba del retorno rápido con el otro proceso bloqueado, listo y retirado.
+- **IPC:** medido de 1 a 64 B y con carga; prueba del retorno rápido con el otro proceso
+  bloqueado, listo y retirado.
+- Otra sesión resolvió a la vez el guardado de 38 ms y el versionado (PR #53). Se conserva lo
+  suyo y se retira el duplicado.
 - **Campañas:** RTOS completa y DekeOS con los commits que pide la issue. CTSS y MS-DOS ya
   terminan, con el arreglo de la rama `claude/hopeful-einstein-3v5g36`.
 - Suites: 161/161 pasos y 146/146 pruebas Zig en Small y en Debug; 62 y 123 pruebas Python.
 - Sin hacer: integrar el arranque, los gráficos y el planificador de esa otra rama, que choca con
   `main` en 15 archivos; diseño de la issue #51 y placa real.
-- [Método, resultados y límites](39-save-tail-and-campaigns.md).
+- [Método, resultados y límites](40-disk-faults-and-campaigns.md).

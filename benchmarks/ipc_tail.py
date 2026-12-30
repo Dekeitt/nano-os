@@ -5,6 +5,7 @@ splits into guest work, late timer delivery and the preemption itself. `wall`
 uses the normal TCG counter (host noise included); `icount` advances 16 ns per
 guest instruction and repeats exactly."""
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -12,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests"))
@@ -21,7 +23,6 @@ from ipc_smoke import validate as validate_ipc
 from kernel_campaign import IPC_MARKER
 from nanobench import distribution
 from performance import capture, normal_command
-from save_tail import load
 
 COUNT = 28  # per size and phase, first WARMUP discarded
 WARMUP = 4
@@ -31,6 +32,19 @@ LOADS = ("none", "cpu-load", "both-loads")
 ICOUNT = "shift=4,sleep=on"
 RUNTIME = "src/ipc/runtime.zig"
 FIELDS = ("start", "end", "deadline", "irq", "resume", "observed")
+
+@contextlib.contextmanager
+def load(kind, where):
+    procs = []
+    writer = "import os,sys\nf=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600)\nwhile True:\n os.pwrite(f,b'x'*4194304,0);os.fsync(f)"
+    codes = [writer]*(2*(kind == "both-loads"))+["while True: pass"]*(os.cpu_count()*(kind != "none"))
+    try:
+        for i, code in enumerate(codes):
+            procs.append(subprocess.Popen([sys.executable, "-c", code, str(Path(where)/f"load{i}")]))
+        if codes: time.sleep(.3)
+        yield
+    finally:
+        for p in procs: p.kill(); p.wait()
 
 def prepare(root, sizes=SIZES):
     """Adds timestamps to the tree in `root`; its IPC paths stay as they are."""

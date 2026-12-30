@@ -1,5 +1,5 @@
 import unittest
-from nanobench import distribution, parse, compare
+from nanobench import REVISIONS, distribution, parse, compare, revision
 
 class NanoBenchTest(unittest.TestCase):
     def test_distribution(self):
@@ -21,16 +21,16 @@ class NanoBenchTest(unittest.TestCase):
         self.assertEqual(compare(report(10,False),report(14,False))[0][0],"WARN")
         with self.assertRaises(ValueError): compare(report(10),dict(report(10),platform="other"))
 
-    def test_benchmark_revision(self):
+    def test_workload_revision(self):
         def report(n,**extra):
-            return dict(schema=1,system="s",platform="p",metrics={"a":dict(unit="us",deterministic=False,**extra,**distribution([n]*9))})
-        for old,new in ((report(10),report(90,revision=2)),(report(90),report(10,revision=2)),(report(10,revision=2),report(90))):
-            (level,key,reason),=compare(old,new)
-            self.assertEqual((level,key),("WARN","a"))
-            self.assertIn("not compared",reason)
-        self.assertEqual(compare(report(10),report(11,revision=1)),[])
-        self.assertIn("increased",compare(report(10,revision=2),report(90,revision=2))[0][2])
+            return dict(schema=1,system="NanoOS",platform="test",metrics={"a":dict(unit="us",deterministic=False,**extra,**distribution([n]*9))})
+        # A different workload is neither an improvement nor a regression.
+        for old,new in ((report(331),report(34,revision=2)),(report(34,revision=2),report(331))):
+            self.assertEqual([f[0] for f in compare(old,new)],["SKIP"])
+        self.assertEqual(compare(report(34,revision=2),report(331,revision=2))[0][0],"WARN")
+        self.assertEqual(compare(report(34),report(34,revision=1)),[])
         for bad in (0,"2",True):
-            with self.assertRaises(ValueError): compare(report(10),report(10,revision=bad))
+            with self.assertRaises(ValueError): revision(dict(revision=bad))
+        self.assertEqual(REVISIONS["ipc/roundtrip-64"],2)
 
 if __name__=="__main__": unittest.main()

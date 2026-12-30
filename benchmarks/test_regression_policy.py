@@ -43,15 +43,15 @@ class Policy(unittest.TestCase):
         self.assertIn("FAIL",{f["level"] for f in evaluate(p,r[-1])})
         r[-1]["metrics"]["pages"].update(distribution([5]))
         self.assertTrue(any(f["metric"]=="pages" and f["level"]=="FAIL" for f in evaluate(p,r[-1])))
-    def test_benchmark_revision(self):
+    def test_workload_revision(self):
         r=reports()
-        for x in r[5:]: x["metrics"]["ipc"]["revision"]=2
-        with self.assertRaises(ValueError): calibrate(r[:8],r[8:],"tcg")
-        for x in r[:5]: x["metrics"]["ipc"]["revision"]=2
+        for x in r: x["metrics"]["ipc"]["revision"]=2
         p=calibrate(r[:8],r[8:],"tcg");p["approved"]=True
         self.assertEqual(evaluate(p,r[-1]),[])
+        # Neither a mixed calibration nor a policy from another workload is accepted.
         del r[-1]["metrics"]["ipc"]["revision"]
         with self.assertRaises(ValueError): evaluate(p,r[-1])
+        with self.assertRaises(ValueError): calibrate(r[:8],r[8:],"tcg")
     def test_bad_stats_and_filename(self):
         r=reports();r[0]["metrics"]["ipc"]["p95"]=100
         with self.assertRaises(ValueError): calibrate(r[:8],r[8:],"tcg")

@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import statistics
 import sys
-from nanobench import distribution,revision
+from nanobench import distribution, revision
 
 MIN_TRAIN=8
 MIN_HOLDOUT=2

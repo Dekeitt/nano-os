@@ -1,254 +1,265 @@
-"""Where the time of a save goes, one sample per save: guest marks for the key,
-every disk request (start, IRQ, end) and the repaint, matched with the QEMU trace of
-what the host did meanwhile. Disposable source copy and disposable disk images only."""
+"""Where the time of a desktop save goes, request by request, on the unmodified image.
+
+QEMU stamps every event with the host clock. For each save the script splits the time
+from the F2 key to the last GPU flush of "SAVED" into:
+
+- read, write, flush: from QEMU looking at the queue to QEMU completing the request;
+- irq: from that completion to the guest acknowledging its interrupt;
+- guest: the rest, up to the last completion: the guest works and QEMU wakes up to look at
+  the queue. QEMU has no trace point for the doorbell itself, so these two stay together;
+- paint: from the guest noticing the last completion to the last GPU flush.
+
+`runqueue` is how long QEMU's threads, added up, were ready while the host ran something
+else. It overlaps the others: it is evidence about them, not one more part.
+
+Conditions change one thing each: `memory` keeps the image in tmpfs, where the host's
+fsync has nothing to wait for; `load` runs two busy processes per host CPU; `slow` limits
+the disk to 100 requests per second."""
 import argparse
-import contextlib
+import collections
 import json
 import os
 from pathlib import Path
 import platform
-import re
 import select
-import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import time
-from instrument_kernel import patch
-from nanobench import distribution
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests"))
 from desktop_smoke import key
-from make_fat16 import make, saved_note
-from persistent_smoke import command, FULL_NOTE, NEW_NOTE
+from make_fat16 import make, read_files, saved_note
+from nanobench import distribution
+from persistent_smoke import command
 
-KEY, START, IRQ, END, SHOWN = range(1, 6)
-MARKS = 8192
-KINDS = {0: "read", 1: "write", 4: "flush"}
-NOTES = {"short": NEW_NOTE, "full": FULL_NOTE[:-1]+b"X"} # after typing the X
-CONDITIONS = ("disk", "fresh-image", "tmpfs", "fsync-load", "cpu-load", "both-loads", "iops-100")
-EVENTS = ("virtio_blk_handle_read", "virtio_blk_handle_write", "thread_pool_submit", "thread_pool_complete", "virtio_blk_req_complete")
-MARK_SOURCE = f'''//! Disposable benchmark marks: no serial output until the desktop has closed.
-const cpu = @import("arch/aarch64/cpu.zig");
-const uart = @import("drivers/pl011.zig");
-var rows: [{MARKS}][3]u64 = undefined;
-var count: usize = 0;
-pub fn mark(kind: u64, detail: u64) void {{
-    const now = cpu.nano_timer_counter();
-    if (count < rows.len) rows[count] = .{{ kind, detail, now }};
-    count += 1;
-}}
-pub fn report() void {{
-    if (count > rows.len) return uart.write("NB SAVE OVERFLOW\\n");
-    for (rows[0..count]) |r| uart.print("NB SAVE % % %\\n", .{{ r[0], r[1], r[2] }});
-    uart.print("NB SAVE END %\\n", .{{count}});
-}}
-'''
+NOTES = {"short": b"LISTA DE LA COMPRA\nPAN", "full": b"".join(b"LINE %03d\n" % i for i in range(445))[:3999]}
+FLUSHES = 2  # per save: before and after publishing. Reads and writes depend on where the note lands
+CONDITIONS = ("normal", "memory", "load", "slow")
+PARTS = ("read", "write", "flush", "irq", "guest", "paint")
+IOPS = 100
+TRACES = ("input_event_key_qcode", "virtio_mmio_write_offset", "virtio_queue_notify", "virtio_blk_handle_read",
+          "virtio_blk_handle_write", "virtio_blk_req_complete", "virtio_gpu_cmd_res_flush")
+ACKNOWLEDGE = "0x64"  # InterruptACK
 
 
-def prepare(root):
-    """Disposable copy of the persistent desktop, built with the production options."""
-    (root/"src/save_marks.zig").write_text(MARK_SOURCE)
-    block = "src/drivers/virtio_block.zig"
-    patch(root, block, "const uart = @import(\"pl011.zig\");", "const uart = @import(\"pl011.zig\");\nconst marks = @import(\"../save_marks.zig\");")
-    anchor = "        if (!options.block_timeout_probe) b.write(0x50, 0);\n"
-    patch(root, block, anchor, f"        marks.mark({START}, @as(u64, kind) << 32 | lba);\n"+anchor)
-    anchor = "        if (options.block_benchmark) {\n            const elapsed = cpu.nano_timer_counter() -% measured_start;"
-    patch(root, block, anchor, f"        marks.mark({END}, sectors);\n"+anchor)
-    anchor = "            const status = mmio(route.base,0x60).* & 3;\n            if (status != 0) mmio(route.base,0x64).* = status;\n            const d = stats();"
-    patch(root, "src/drivers/virtio_irq.zig", anchor, f'            if (comptime label[0] == \'B\') @import("../save_marks.zig").mark({IRQ}, 0);\n'+anchor)
-    apps = "src/graphics/apps_runtime.zig"
-    anchor = "            slots[0].frame.gpr[0] = try events.waitEvent(keyboard,mouse,&prefer_mouse);\n"
-    patch(root, apps, anchor, anchor+f'            @import("../save_marks.zig").mark({KEY}, slots[0].frame.gpr[0]);\n')
-    anchor = "    if (options.input_benchmark) events.presented();\n    frame_num += 1;\n"
-    patch(root, apps, anchor, anchor+f'    @import("../save_marks.zig").mark({SHOWN}, frame_num);\n')
-    anchor = "    uart.write(if (rejected_mount) \"NANO_PERSIST_REJECT_OK\\n\" else \"NANO_PERSIST_OK\\n\");\n"
-    patch(root, "src/graphics/desktop.zig", anchor, '    @import("../save_marks.zig").report();\n'+anchor)
+def event(line):
+    """'pid@seconds:name details' -> (seconds, name, details)."""
+    stamp, text = line.split("@", 1)[1].split(":", 1)
+    name, _, details = text.partition(" ")
+    return float(stamp), name, details.split()
 
 
-def parse(serial):
-    """One dict per save, from the F2 key to the frame that says it is saved."""
-    hz = int(re.search(rb"TIMER: frequency=(\d+) Hz", serial)[1])
-    rows = [tuple(map(int, m)) for m in re.findall(rb"^NB SAVE (\d+) (\d+) (\d+)\r?$", serial, re.M)]
-    end = re.search(rb"^NB SAVE END (\d+)\r?$", serial, re.M)
-    if not hz or end is None or int(end[1]) != len(rows) or any(a[2] > b[2] for a, b in zip(rows, rows[1:])):
-        raise ValueError("incomplete save marks")
-    saves, current, request = [], None, None
-    for kind, detail, tick in rows:
-        us = tick*1e6/hz
-        if kind == KEY:
-            # Linux key code 59+n is Fn; bit 0 is "pressed".
-            if detail == (1 << 48) | (60 << 32) | 1:
-                current = dict(key=us, requests=[])
-        elif current is None: continue
-        elif kind == START:
-            if request: raise ValueError("overlapping requests")
-            request = dict(kind=KINDS[detail >> 32], lba=detail & 0xffffffff, start=us, irq=None)
-        elif kind == IRQ and request: request["irq"] = us
-        elif kind == END:
-            request.update(end=us, sectors=detail); current["requests"].append(request); request = None
-        elif kind == SHOWN:
-            if request: raise ValueError("frame inside a request")
-            current["shown"] = us; saves.append(current); current = None
-    if not saves or current: raise ValueError("incomplete save")
-    for save in saves:
-        kinds = [r["kind"] for r in save["requests"]]
-        if kinds.count("flush") != 2 or kinds[-1] != "write" or any(r["irq"] is None for r in save["requests"]):
-            raise ValueError("not a committed save")
-    return saves
-
-
-def host_requests(trace):
-    """Per VirtIO block request: when the host took it, ran it and completed it (us)."""
-    line = re.compile(r"^\d+@(\d+)\.(\d+):(\w+) ?(.*)$", re.M)
-    out, taken, submit, done = [], None, None, None
-    for seconds, micros, event, _ in line.findall(trace):
-        now = int(seconds)*1_000_000+int(micros)
-        # A flush has no event of its own when taken; a throttled request waits before submit.
-        if event.startswith("virtio_blk_handle"): taken = now
-        elif event == "thread_pool_submit": submit, done = now, None
-        elif event == "thread_pool_complete": done = now
-        elif event == "virtio_blk_req_complete":
-            if submit is None or done is None: raise ValueError("request without host work")
-            out.append(dict(taken=submit if taken is None else taken, submit=submit, done=done, complete=now)); taken = submit = None
+def kinds(events):
+    """Completed requests. QEMU has no trace point for the start of a FLUSH: it is the rest."""
+    out, kind = [], "flush"
+    for _, name, _ in events:
+        if name in ("virtio_blk_handle_read", "virtio_blk_handle_write"):
+            kind = name.rsplit("_", 1)[1]
+        elif name == "virtio_blk_req_complete":
+            out.append(kind)
+            kind = "flush"
     return out
 
 
-def attach(saves, trace, first):
-    """Host requests follow the same order as the guest's; skip those of the mount."""
-    host = iter(host_requests(trace)[first:])
-    for save in saves:
-        for request in save["requests"]:
-            h = next(host)
-            request.update(host=h["complete"]-h["taken"], worker=h["done"]-h["submit"])
+def split(events):
+    """One save, from its key to the last GPU flush. Times in ms."""
+    start = next(t for t, name, _ in events if name == "input_event_key_qcode")
+    parts = dict.fromkeys(PARTS, 0.0)
+    order = iter(kinds(events))
+    requests = []
+    free, waiting = start, False  # QEMU owns nothing since `free`; `waiting` for the guest to notice
+    notices = []  # (time, device): the keyboard and the GPU notify too
+    sector = last_flush = None
+    for t, name, d in events:
+        if name == "virtio_mmio_write_offset" and waiting and d[2] == ACKNOWLEDGE:
+            parts["irq"] += t - free
+            free, waiting = t, False
+        elif name == "virtio_queue_notify":
+            notices.append((t, d[1]))
+        elif name in ("virtio_blk_handle_read", "virtio_blk_handle_write"):
+            sector = int(d[d.index("sector")+1])
+        elif name == "virtio_blk_req_complete":
+            if d[-1] != "0":
+                raise ValueError("request failed")
+            kind = next(order)
+            notified = next((n for n, device in notices if device == d[1] and n >= free), None)
+            if waiting or notified is None:
+                raise ValueError("request without its notification")
+            parts["guest"] += notified - free
+            parts[kind] += t - notified
+            requests.append(dict(kind=kind, sector=sector, since_ms=(notified-free)*1e3, device_ms=(t-notified)*1e3))
+            free, waiting, sector = t, True, None
+        elif name == "virtio_gpu_cmd_res_flush":
+            last_flush = t
+    if kinds(events).count("flush") != FLUSHES or last_flush is None or last_flush < free:
+        raise ValueError(f"incomplete save: {kinds(events)}")
+    parts["paint"] = last_flush - free
+    total = last_flush - start
+    if abs(sum(parts.values()) - total) > 1e-6:
+        raise ValueError("the parts do not add up")
+    return dict(total_ms=total*1e3, parts={k: v*1e3 for k, v in parts.items()}, requests=requests)
 
 
-@contextlib.contextmanager
-def load(kind, where):
-    procs = []
-    writer = "import os,sys\nf=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600)\nwhile True:\n os.pwrite(f,b'x'*4194304,0);os.fsync(f)"
-    codes = [writer]*(2*(kind in ("fsync-load", "both-loads")))+["while True: pass"]*(os.cpu_count()*(kind in ("cpu-load", "both-loads")))
-    try:
-        for i, code in enumerate(codes):
-            procs.append(subprocess.Popen([sys.executable, "-c", code, str(Path(where)/f"load{i}")]))
-        if codes: time.sleep(.3)
-        yield
-    finally:
-        for p in procs: p.kill(); p.wait()
+class Desktop:
+    def __init__(self, kernel, work, note, iops):
+        self.image = work/"disk.img"
+        make(self.image)
+        self.image.write_bytes(saved_note(self.image.read_bytes(), note))
+        path = work/"trace"
+        path.touch()
+        args = command(kernel, 32, self.image, qmp=work/"qmp", iops=iops, log=False)
+        args += ["-S", "-msg", "timestamp=on", "-D", str(path)] + [a for t in TRACES for a in ("-trace", t)]
+        self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.trace, self.rest = path.open(), ""
+        self.socket = socket.socket(socket.AF_UNIX)
+        for _ in range(500):
+            try:
+                self.socket.connect(str(work/"qmp"))
+                break
+            except OSError:
+                if self.process.poll() is not None:
+                    raise RuntimeError(self.process.stderr.read().decode())
+                time.sleep(.01)
+        self.file = self.socket.makefile("rwb")
+        self.file.readline()
+        self.qmp("qmp_capabilities")
+        self.qmp("cont")
+
+    def qmp(self, name, **arguments):
+        self.file.write(json.dumps(dict(execute=name, arguments=arguments)).encode()+b"\n")
+        self.file.flush()
+        while True:
+            reply = json.loads(self.file.readline())
+            if "error" in reply:
+                raise RuntimeError(reply["error"])
+            if "return" in reply:
+                return reply["return"]
+
+    def events(self):
+        self.rest += self.trace.read()
+        *whole, self.rest = self.rest.split("\n")
+        return [event(line) for line in whole if "@" in line]
+
+    def until(self, done, quiet, timeout=20):
+        """Events until `done(events)` holds and the GPU has been silent for `quiet` seconds."""
+        seen, last, begin = [], time.monotonic(), time.monotonic()
+        while True:
+            new, now = self.events(), time.monotonic()
+            if new:
+                seen += new
+                last = now
+            if now-last > quiet and done(seen):
+                return seen
+            if now-begin > timeout:
+                raise RuntimeError(f"no answer: {seen[-5:]}")
+            time.sleep(.002)
+
+    def waited(self):
+        """Nanoseconds each QEMU thread has spent ready but not running."""
+        out = {}
+        for task in Path(f"/proc/{self.process.pid}/task").iterdir():
+            try:
+                out[task.name] = int((task/"schedstat").read_text().split()[1])
+            except (FileNotFoundError, ProcessLookupError):
+                pass  # a worker of QEMU's pool that has just ended
+        return out
+
+    def press(self, name, done, quiet):
+        self.qmp("input-send-event", events=key(name, True))
+        self.qmp("input-send-event", events=key(name, False))
+        return self.until(done, quiet)
+
+    def stop(self):
+        self.process.kill()
+        self.process.wait()
+        self.process.stderr.close()
+        self.trace.close()
+        self.file.close()
+        self.socket.close()
 
 
-def session(kernel, note, condition, count, logfile):
-    base = "/dev/shm" if condition == "tmpfs" else None
-    with tempfile.TemporaryDirectory(prefix="nano-save-", dir=base) as tmp, load(condition, tmp):
-        tmp = Path(tmp); image = tmp/"disk.img"; make(image)
-        if note == "full": image.write_bytes(saved_note(image.read_bytes(), FULL_NOTE))
-        before = image.read_bytes()
-        # "fresh-image" leaves the new file dirty: the first FLUSH then writes all of it.
-        if condition != "fresh-image":
-            with image.open("rb") as f: os.fsync(f.fileno())
-            fd = os.open(tmp, os.O_RDONLY); os.fsync(fd); os.close(fd)
-        cmd = command(kernel, 32, image, qmp=tmp/"qmp", iops=100 if condition == "iops-100" else 0)
-        for event in EVENTS: cmd += ["-trace", event]
-        cmd += ["-msg", "timestamp=on", "-D", str(tmp/"trace")]
-        serial = bytearray()
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
-        def until(pattern):
-            deadline = time.monotonic()+30
-            while not re.search(pattern, serial[-400:] if pattern.startswith(b"APPS: frame") else serial):
-                if time.monotonic() > deadline: raise RuntimeError(f"timeout: {pattern!r}")
-                if select.select([proc.stdout], [], [], .1)[0]:
-                    data = os.read(proc.stdout.fileno(), 65536)
-                    if not data: raise RuntimeError("QEMU ended")
-                    serial.extend(data)
-                    if b"BOOT ERROR" in serial or b"FATAL EXCEPTION" in serial: raise RuntimeError("kernel error")
+def drawn(events):
+    return any(name == "virtio_gpu_cmd_res_flush" for _, name, _ in events)
+
+
+def saves(kernel, note, condition, count, directory):
+    quiet = .1 if condition == "load" else .03
+    with tempfile.TemporaryDirectory(prefix="nano-save-", dir=directory) as tmp:
+        vm = Desktop(kernel, Path(tmp), NOTES[note], IOPS if condition == "slow" else 0)
         try:
-            until(rb"APPS: frame=1 rect=.*\n")
-            with socket.socket(socket.AF_UNIX) as sock:
-                sock.settimeout(20); sock.connect(str(tmp/"qmp"))
-                with sock.makefile("rwb") as stream:
-                    def execute(name, args=None):
-                        stream.write(json.dumps(dict(execute=name, arguments=args or {})).encode()+b"\n"); stream.flush()
-                        while True:
-                            reply = json.loads(stream.readline())
-                            if "error" in reply: raise RuntimeError(reply)
-                            if "return" in reply: return
-                    def press(name):
-                        for down in (True, False): execute("input-send-event", {"events": key(name, down)})
-                    stream.readline(); execute("qmp_capabilities")
-                    frame = 1
-                    for _ in range(count):
-                        for name in ("backspace", "x", "f2"):
-                            press(name); frame += 1
-                            until(rb"APPS: frame=%d rect=.*\n" % frame)
-                    press("esc")
-            until(rb"NANO_PERSIST_TIMER_OK")
+            vm.until(drawn, .3)
+            rows = []
+            for i in range(count):
+                # Alternate typing and deleting: the note never changes size class.
+                vm.press("backspace" if i % 2 else "x", drawn, quiet)
+                before = vm.waited()
+                def finished(events):
+                    done = [t for t, name, _ in events if name == "virtio_blk_req_complete"]
+                    return kinds(events).count("flush") >= FLUSHES and any(t > done[-1] for t, name, _ in events if name == "virtio_gpu_cmd_res_flush")
+                row = split(vm.press("f2", finished, quiet))
+                row["runqueue_ms"] = sum(t-before.get(task, 0) for task, t in vm.waited().items())/1e6
+                rows.append(row)
+            wanted = NOTES[note]+(b"X" if count % 2 else b"")
+            if wanted != read_files(vm.image.read_bytes())["NOTE    TXT"]:
+                raise ValueError("the last save is not on the disk")
+            return rows
         finally:
-            proc.kill(); proc.wait()
-            logfile.write_bytes(bytes(serial))
-        trace = (tmp/"trace").read_text()
-        logfile.with_suffix(".trace").write_text(trace)
-        # Every save moves the note to free clusters: replay them all.
-        wanted = before
-        for _ in range(count): wanted = saved_note(wanted, NOTES[note])
-        if image.read_bytes() != wanted: raise RuntimeError("wrong disk after saving")
-        saves = parse(bytes(serial))
-        if len(saves) != count: raise ValueError("lost save")
-        total = sum(len(s["requests"]) for s in saves)
-        attach(saves, trace, len(host_requests(trace))-total)
-        return saves
+            vm.stop()
 
 
-def phases(save):
-    r = save["requests"]
-    took = lambda kinds: sum(x["end"]-x["start"] for x in r if x["kind"] in kinds)
-    disk = took(KINDS.values())
-    return dict(total=save["shown"]-save["key"], disk=disk, read=took(("read",)), write=took(("write",)), flush=took(("flush",)),
-                host=sum(x["host"] for x in r), delivery=disk-sum(x["host"] for x in r),
-                repaint=save["shown"]-r[-1]["end"], other=r[-1]["end"]-save["key"]-disk)
+def summary(rows):
+    out = dict(total=distribution([r["total_ms"] for r in rows]), runqueue=distribution([r["runqueue_ms"] for r in rows]))
+    for part in PARTS:
+        out[part] = distribution([r["parts"][part] for r in rows])
+    slow = sorted(rows, key=lambda r: -r["total_ms"])[:max(1, len(rows)//20)]
+    base = {k: out[k]["median"] for k in PARTS}
+    excess = {k: sum(r["parts"][k]-base[k] for r in slow)/len(slow) for k in PARTS}
+    for d in out.values():
+        del d["samples"]
+    operations = collections.Counter("+".join(str(sum(q["kind"] == k for q in r["requests"])) for k in ("read", "write", "flush")) for r in rows)
+    # What the slowest 5% spend beyond the median of each part.
+    return dict(n=len(rows), operations=dict(operations), **out, slowest_5pct_excess_ms=excess)
 
 
-def summarize(saves):
-    rows = [phases(s) for s in saves]
-    worst = max(range(len(rows)), key=lambda i: rows[i]["total"])
-    slow = max(saves[worst]["requests"], key=lambda x: x["end"]-x["start"])
-    # Crossing into another FAT sector adds requests: count them, do not hide them.
-    work = [len(s["requests"]) for s in saves]
-    return dict(requests={str(n): work.count(n) for n in sorted(set(work))}, phases={k: distribution([r[k] for r in rows]) for k in rows[0]},
-                worst=dict(save=worst, **rows[worst], slowest=dict(kind=slow["kind"], us=slow["end"]-slow["start"], host=slow["host"])))
-
-
-def campaign(a):
-    a.logs.mkdir(parents=True, exist_ok=True)
-    runs = {(n, c): [] for n in a.notes for c in a.conditions}
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--kernel", required=True, type=Path)
+    p.add_argument("--output", required=True, type=Path)
+    p.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=CONDITIONS)
+    p.add_argument("--notes", nargs="+", choices=NOTES, default=list(NOTES))
+    p.add_argument("--rounds", type=int, default=4)
+    p.add_argument("--saves", type=int, default=50, help="saves per machine")
+    a = p.parse_args()
+    cells = {(c, n): [] for c in a.conditions for n in a.notes}
     for i in range(a.rounds):
-        order = list(runs) if i % 2 == 0 else list(runs)[::-1]
-        for note, condition in order:
-            runs[note, condition] += session(a.kernel, note, condition, a.saves, a.logs/f"{i}-{note}-{condition}.log")
-    metrics = {f"{n}/{c}": summarize(s) for (n, c), s in runs.items()}
-    a.output.write_text(json.dumps(dict(schema=1, workload="save-tail-v1", rounds=a.rounds, saves=a.saves,
-        qemu=subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
-        platform=dict(machine=platform.machine(), cpus=os.cpu_count(), disk=shutil.disk_usage(tempfile.gettempdir())._asdict()),
-        metrics=metrics, samples={f"{n}/{c}": s for (n, c), s in runs.items()},
-        limitations="Instrumented TCG image, not the production ELF. Guest marks are the architected counter; host times come from the QEMU trace, 1 us resolution. No outlier dropped; no physical disk or power-loss claim."),
-        allow_nan=False)+"\n")
-    for name, m in metrics.items():
-        print("NB SAVE", name, f"n={len(m['phases']['total']['samples'])} peticiones={m['requests']}")
-        for k, d in m["phases"].items():
-            print(f"    {k:<9} p50={d['median']/1e3:.3f} p95={d['p95']/1e3:.3f} p99={d['p99']/1e3:.3f} max={d['max']/1e3:.3f} ms")
-        w = m["worst"]; s = w["slowest"]
-        print(f"    peor: {w['total']/1e3:.3f} ms, host {w['host']/1e3:.3f}, invitado {(w['other']+w['repaint'])/1e3:.3f}; petición más lenta {s['kind']} {s['us']/1e3:.3f} ms (host {s['host']/1e3:.3f})")
+        for condition, note in list(cells)[::-1 if i % 2 else 1]:
+            burners = []
+            try:
+                if condition == "load":
+                    burners = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(2*os.cpu_count())]
+                rows = saves(a.kernel, note, condition, a.saves, "/dev/shm" if condition == "memory" else None)
+            finally:
+                for b in burners:
+                    b.kill()
+                    b.wait()
+            cells[condition, note] += [dict(round=i, **r) for r in rows]
+    host = dict(machine=platform.machine(), cpus=os.cpu_count(),
+                qemu=subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0])
+    report = dict(schema=1, workload="desktop-save-r1", host=host, rounds=a.rounds, saves=a.saves, iops_slow=IOPS,
+                  summary={f"{c}/{n}": summary(rows) for (c, n), rows in cells.items()},
+                  raw={f"{c}/{n}": rows for (c, n), rows in cells.items()},
+                  limitations="QEMU TCG, host clock, traces enabled; no sample dropped. Host file system, not a real disk.")
+    a.output.write_text(json.dumps(report, allow_nan=False)+"\n")
+    print("| condition/note | n | p50 | P95 | P99 | max | "+" | ".join(PARTS)+" | runqueue p50/max | operations |")
+    print("|---|"+"---:|"*(7+len(PARTS)))
+    for name, s in report["summary"].items():
+        t = s["total"]
+        print(f"| {name} | {s['n']} | {t['median']:.2f} | {t['p95']:.2f} | {t['p99']:.2f} | {t['max']:.2f} | "
+              + " | ".join(f"{s[k]['median']:.2f} ({s['slowest_5pct_excess_ms'][k]:+.2f})" for k in PARTS)
+              + f" | {s['runqueue']['median']:.2f}/{s['runqueue']['max']:.2f} | {s['operations']}")
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest="action", required=True)
-    t = sub.add_parser("prepare"); t.add_argument("archive", type=Path)
-    c = sub.add_parser("campaign")
-    for name in ("kernel", "logs", "output"): c.add_argument("--"+name, type=Path, required=True)
-    c.add_argument("--rounds", type=int, default=2); c.add_argument("--saves", type=int, default=25)
-    c.add_argument("--notes", nargs="+", choices=NOTES, default=list(NOTES))
-    c.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=CONDITIONS)
-    a = p.parse_args()
-    if a.action == "prepare": prepare(a.archive)
-    elif a.rounds < 1 or not 1 <= a.saves <= 150: p.error("rounds >= 1, 1 <= saves <= 150")
-    else: campaign(a)
+    main()

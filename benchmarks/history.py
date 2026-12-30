@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from nanobench import revision
+from nanobench import label, revision
 
 WORKFLOWS={
     "nanobench-compute.yml":("nanobench-compute",(("compute-regression.json","NanoOS-compute-trends-v1"),)),
@@ -31,6 +31,9 @@ def identity(run,sha):
     if type(run) is not int or run<=0 or not isinstance(sha,str) or not SHA_PATTERN.fullmatch(sha):
         raise ValueError("invalid run/commit identity")
 
+# Every archived 64-byte IPC campaign up to 30-12-2026 used workload r1.
+R1_NOTE="64 B IPC here is workload r1: the last sample of each boot includes the peer exit. Not comparable with r2."
+
 def archive(path):
     d=json.loads(path.read_text())
     run=d.get("run_id",d.get("run"));sha=d.get("head_sha",d.get("commit"))
@@ -45,9 +48,7 @@ def archive(path):
         if key in d: add(key,d[key],"time ratio")
     for key in ("scheduler","ipc_roundtrip_8","ipc_roundtrip_64"):
         if key in d:
-            name=f"{key} revision {revision(d[key])}" if key=="ipc_roundtrip_64" else key
-            for k,v in d[key].items():
-                if k!="revision": add(name+" "+k,v,"us")
+            for k,v in d[key].items(): add(key+" "+k,v,"us")
     for profile in ("normal","ipc"):
         for key,value in d.get("footprint",{}).get(profile,{}).items(): add(profile+" "+key,value,"MiB" if key.endswith("mib") else "pages" if "pages" in key else "bytes")
     if "idle" in d:
@@ -75,9 +76,12 @@ def archive(path):
     for key in ("kernel_bytes","loader_bytes"):
         if key in d: add(key,d[key],"bytes")
     if not metrics: raise ValueError(f"unrecognized archive {path.name}")
+    limitations=d.get("limitations","")
+    if d.get("workload_revision",1)==1 and ("ipc_roundtrip_64" in d or "64B" in d.get("ipc_ab",{}) or any(g.startswith("64/") for g in d.get("ipc_phase",{}))):
+        limitations=" ".join(filter(None,(limitations,R1_NOTE)))
     artifact=d.get("artifact_id",d.get("artifact"))
     if artifact is not None and (type(artifact) is not int or artifact<=0): raise ValueError("invalid artifact")
-    return dict(run=run,sha=sha,artifact=artifact,file=path.name,metrics=metrics,limitations=d.get("limitations",""))
+    return dict(run=run,sha=sha,artifact=artifact,file=path.name,metrics=metrics,limitations=limitations)
 
 def live_report(d,run,expected):
     identity(run["id"],run["head_sha"])
@@ -89,7 +93,7 @@ def live_report(d,run,expected):
         if not isinstance(m.get("unit"),str) or not m["unit"]: raise ValueError("missing unit")
         median,p95=number(m["median"]),number(m["p95"])
         if p95<median: raise ValueError("p95 below median")
-        rows.append(dict(metric=name,unit=m["unit"],revision=revision(m),median=median,p95=p95))
+        rows.append(dict(metric=label(name,m),unit=m["unit"],median=median,p95=p95,revision=revision(m)))
     if not rows: raise ValueError("empty live report")
     return dict(run=run["id"],sha=run["head_sha"],created=run["created_at"],system=expected,
                 platform=d["platform"],metrics=rows)
@@ -136,7 +140,7 @@ def coverage(records):
     This is availability, not approval of any commit or a calibrated policy."""
     groups={}
     for r in records:
-        signature=tuple(sorted((m["metric"],m["unit"],revision(m)) for m in r["metrics"]))
+        signature=tuple(sorted((m["metric"],m["unit"]) for m in r["metrics"]))
         key=(r["system"],r["platform"],signature)
         groups.setdefault(key,set()).add(r["sha"])
     return [dict(system=s,platform=p,metrics=len(m),commits=len(shas),missing=max(0,10-len(shas)),
@@ -156,7 +160,7 @@ def render(data,repo):
     pieces=["""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NanoBench history</title><style>
 :root{color-scheme:light dark;font:15px system-ui;line-height:1.55}body{max-width:1180px;margin:2rem auto;padding:0 1.2rem}h1{font-size:2rem}h2{margin-top:2rem}p,summary{max-width:85ch}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #8886;vertical-align:top}th{white-space:nowrap}details{border-bottom:1px solid #8886;padding:.8rem 0}summary{cursor:pointer;font-weight:650}code{font-size:.9em}a{color:inherit;text-decoration:underline}small{opacity:.8}.note{border-left:3px solid #888;padding-left:1rem}
-</style><main><h1>NanoBench history</h1><p class="note">Results are descriptive QEMU TCG observations. Compare only identical metric definitions, benchmark revisions, units and platform strings. Clock models and architectures are separate. A missing or expired report is not a zero or a passing test.</p>"""]
+</style><main><h1>NanoBench history</h1><p class="note">Results are descriptive QEMU TCG observations. Compare only identical metric definitions, units and platform strings. Clock models and architectures are separate. A missing or expired report is not a zero or a passing test.</p>"""]
     pieces.append("<h2>Archived verified campaigns</h2>")
     for r in sorted(data["archives"],key=lambda r:r["run"],reverse=True):
         artifact=f' · <a href="{base}/actions/runs/{r["run"]}/artifacts/{r["artifact"]}">raw artifact</a>' if r["artifact"] else ""
@@ -168,16 +172,14 @@ def render(data,repo):
         groups.setdefault((r["system"],r["platform"]),[]).append(r)
     for (system,platform),rs in sorted(groups.items()):
         pieces.append(f'<details open><summary>{esc(system)} · {len(rs)} run(s)</summary><p><small>{esc(platform)}</small></p>')
-        names=sorted({(m["metric"],m["unit"],revision(m)) for r in rs for m in r["metrics"]})
-        revised={name for name,_,rev in names if rev>1}
-        for name,unit,rev in names:
+        names=sorted({(m["metric"],m["unit"]) for r in rs for m in r["metrics"]})
+        for name,unit in names:
             rows=[]
             for r in sorted(rs,key=lambda r:r["created"]):
                 for m in r["metrics"]:
-                    if (m["metric"],m["unit"],revision(m))==(name,unit,rev):
+                    if (m["metric"],m["unit"])==(name,unit):
                         rows.append(cell(r["created"])+f'<td>{commit(r["sha"])}</td><td>{link(r["run"])}</td>'+cell(fmt(m["median"]))+cell(fmt(m["p95"])))
-            label=f", benchmark revision {rev}" if name in revised else ""
-            pieces.append(f'<h3>{esc(name)} <small>({esc(unit)}{label})</small></h3>'+table(["UTC","Commit","Run","Median","p95"],rows))
+            pieces.append(f'<h3>{esc(name)} <small>({esc(unit)})</small></h3>'+table(["UTC","Commit","Run","Median","p95"],rows))
         pieces.append("</details>")
     if not groups: pieces.append("<p>Live CI history was not available at generation time.</p>")
     pieces.append("<h2>Calibration data availability</h2><p>Exact platform and metric signature, distinct commits only. Ten reports make a group eligible for review, not an approved baseline.</p>")

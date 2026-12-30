@@ -21,16 +21,19 @@ class History(unittest.TestCase):
         report=coverage(rows)
         self.assertEqual([(r["commits"],r["missing"]) for r in report],[(1,9),(10,0)])
         self.assertTrue(report[1]["eligible_for_review"])
-    def test_benchmark_revisions_are_separate_series(self):
-        def record(i,**extra):
-            return dict(system="s",platform="p",run=i,sha=f"{i:040x}",created=str(i),
-                        metrics=[dict(metric="ipc",unit="us",median=i,p95=i,**extra)])
-        live=[record(1),record(2,revision=2),record(3,revision=2)]
-        self.assertEqual([r["commits"] for r in coverage(live)],[1,2])
-        page=render(dict(archives=[],live=live,statuses=[],unavailable=[]),"Dekeitt/nano-os")
-        first,second=page.split("benchmark revision ")[1:3]
-        self.assertTrue(first.startswith("1)") and second.startswith("2)"))
-        self.assertEqual((first.count("<tr><td>"),second.split("</table>")[0].count("<tr><td>")),(1,2))
+    def test_workload_revision(self):
+        run=dict(id=1,head_sha="a"*40,created_at="2026-01-01")
+        def live(sha,**extra):
+            m={"ipc/roundtrip-64":dict(unit="us",median=2,p95=3,**extra)}
+            return live_report(dict(schema=1,system="test",commit=sha,platform="host",metrics=m),dict(run,head_sha=sha),"test")
+        old,new=live("a"*40),live("b"*40,revision=2)
+        self.assertEqual([r["commits"] for r in coverage([old,new])],[1,1])
+        output=render(dict(archives=[],live=[old,new],statuses=[],unavailable=[]),"Dekeitt/nano-os")
+        self.assertIn("<h3>ipc/roundtrip-64 <small>",output)
+        self.assertIn("<h3>ipc/roundtrip-64 [workload r2] <small>",output)
+        marked={p.name for p in (Path(__file__).parent/"results").glob("*.json") if "workload r1" in archive(p)["limitations"]}
+        self.assertEqual(len(marked),8)
+        self.assertIn("kernel-campaign-52252240015.json",marked)
     def test_escape(self):
         d=dict(archives=[dict(file="<script>",run=1,sha="a"*40,artifact=None,limitations="<img>",metrics=[dict(name="x",unit="us",value=1)])],live=[],statuses=[],unavailable=[])
         output=render(d,"Dekeitt/nano-os")
