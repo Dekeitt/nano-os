@@ -1,0 +1,35 @@
+name: NanoBench NanoOS vs DekeOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DEKEOS: b1e0051a78cfa874591a97307b2c0a997c6b3444
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+        with:
+          packages: qemu-system-arm gcc
+          zig: 'true'
+      - name: Descargar DekeOS en el commit fijado
+        run: |
+          git init -q "$RUNNER_TEMP/dekeos"
+          git -C "$RUNNER_TEMP/dekeos" fetch -q --depth 1 https://github.com/Dekeitt/DekeOS.git "$DEKEOS"
+          git -C "$RUNNER_TEMP/dekeos" checkout -q --detach FETCH_HEAD
+      - name: Comparar en el mismo anfitrión
+        shell: bash
+        run: |
+          python3 benchmarks/dekeos_campaign.py --dekeos "$RUNNER_TEMP/dekeos" --dekeos-revision "$DEKEOS" \
+            --output "$RUNNER_TEMP/dekeos.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nanobench-dekeos
+          path: ${{ runner.temp }}/dekeos.json
+          retention-days: 90
