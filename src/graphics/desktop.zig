@@ -221,7 +221,7 @@ fn runPersistent() !void {
         rejected_mount = true;
         uart.alert();
         uart.write("PERSIST: mount rejected=");
-        uart.write(error_name.of(err));
+        uart.write(error_name.of(@as(error_name.Disk, err)));
         uart.write("\n");
         if (owner.dev.writes != 0 or owner.dev.flushes != 0) return error.PersistentRejectWrite;
     }

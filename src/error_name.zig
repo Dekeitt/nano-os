@@ -9,6 +9,15 @@ pub fn of(err: anytype) []const u8 {
     return find(&table.codes, table.names, @intFromError(err));
 }
 
+/// Lo que puede rechazar un montaje o detener una petición de disco. Reunidos para
+/// que driver y montaje compartan tabla; si falta uno, no compila.
+pub const Disk = error{
+    BlockTimeout, BlockTimeoutIrqMissing, BlockConfigChanged, BlockUsedIndex, BlockReply, BlockIo,
+    BlockNotReady, BlockIrqContext, BlockOutstanding, OutOfRange, AccessDenied,
+    UnsupportedBpb, VolumeBounds, NotFat16, FatBounds, FatMirror, FatReserved, UnsupportedEntry,
+    TooManyFiles, InvalidName, DuplicateName, FileTooLarge, EmptyCluster, InvalidChain, TooFragmented,
+};
+
 fn Table(comptime Set: type) type {
     const members = @typeInfo(Set).error_set orelse
         @compileError("se necesita un conjunto de errores concreto");
