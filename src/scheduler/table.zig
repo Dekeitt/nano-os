@@ -8,13 +8,22 @@ pub const Thread = struct {
     high: usize = 0,
     frame: usize = 0,
     slices: u64 = 0, // veces que se seleccionó el hilo
+    /// Último desplazamiento válido de un frame desde low + 16. La pila no cambia de
+    /// sitio: se comprueba una vez al crearla y no en cada tick. Con 32 bits ocupa el
+    /// relleno de `state`: el hilo mide lo mismo que sin él.
+    room: u32 = 0,
     state: State = .empty,
 
     pub fn validFrame(self: Thread, address: usize) bool {
-        return self.high > self.low and self.high - self.low >= frame_bytes + 16 and
-            address % 16 == 0 and address >= self.low + 16 and address <= self.high - frame_bytes;
+        // Una dirección por debajo da la vuelta y queda muy por encima de room.
+        return address % 16 == 0 and address -% (self.low + 16) <= self.room;
     }
 };
+
+fn spare(low: usize, high: usize) !u32 {
+    if (low % 16 != 0 or high % 16 != 0 or high <= low or high - low < frame_bytes + 16) return error.InvalidStack;
+    return std.math.cast(u32, high - low - frame_bytes - 16) orelse error.InvalidStack;
+}
 
 pub const Table = struct {
     threads: [capacity]Thread = [_]Thread{.{}} ** capacity,
@@ -22,10 +31,9 @@ pub const Table = struct {
     switches: u64 = 0,
 
     pub fn init(low: usize, high: usize) !Table {
-        const boot: Thread = .{ .low = low, .high = high, .state = .running };
-        if (low % 16 != 0 or high % 16 != 0 or high <= low or high - low < frame_bytes + 16)
-            return error.InvalidStack;
-        var self: Table = .{};
+        const boot: Thread = .{ .low = low, .high = high, .room = try spare(low, high), .state = .running };
+        // Todo ceros: como literal ocuparía una plantilla en .rodata.
+        var self = std.mem.zeroes(Table);
         self.threads[0] = boot;
         return self;
     }
@@ -39,8 +47,8 @@ pub const Table = struct {
 
     pub fn add(self: *Table, low: usize, high: usize, initial_frame: usize) !usize {
         if (!self.hasSlot()) return error.NoThreadSlot;
-        const item: Thread = .{ .low = low, .high = high, .frame = initial_frame, .state = .ready };
-        if (low % 16 != 0 or high % 16 != 0 or !item.validFrame(initial_frame)) return error.InvalidStack;
+        const item: Thread = .{ .low = low, .high = high, .room = try spare(low, high), .frame = initial_frame, .state = .ready };
+        if (!item.validFrame(initial_frame)) return error.InvalidStack;
         for (self.threads) |thread| {
             if (thread.state != .empty and low < thread.high and high > thread.low) return error.OverlappingStack;
         }
@@ -131,6 +139,25 @@ test "rechazo de pilas solapadas o frames inválidos y sin mutar selección" {
     try std.testing.expectEqual(State.ready, table.threads[1].state);
 }
 
+comptime {
+    std.debug.assert(@sizeOf(Thread) == 40);
+}
+
+test "límites exactos del frame y pilas mínimas" {
+    const t = std.testing;
+    const low = 0x4000;
+    var table = try Table.init(0x1000, 0x3000);
+    const id = try table.add(low, low + 0x1000, low + 16);
+    const thread = table.threads[id];
+    const top = low + 0x1000 - frame_bytes;
+    for ([_]usize{ low + 16, low + 32, top }) |good| try t.expect(thread.validFrame(good));
+    for ([_]usize{ 0, low - 16, low, low + 8, low + 24, top + 8, top + 16, low + 0x1000, std.math.maxInt(usize) - 15 }) |bad|
+        try t.expect(!thread.validFrame(bad));
+    _ = try table.add(0x8000, 0x8000 + frame_bytes + 16, 0x8010); // cabe justo un frame
+    for ([_][2]usize{ .{ 0x9000, 0x9000 + frame_bytes }, .{ 0x9000, 0x9000 }, .{ 0x9000, 0x8000 }, .{ 0x9008, 0xa000 }, .{ 0x9000, 0xa008 }, .{ 0x9000, 0x1_0001_0000 } }) |bad|
+        try t.expectError(error.InvalidStack, Table.init(bad[0], bad[1]));
+}
+
 test "sin trabajadores, huecos, reuso y no liberar hilo activo" {
     var table = try Table.init(0x1000, 0x3000);
     try std.testing.expectEqual(@as(usize, 0), try table.next(0x2cc0));
@@ -158,6 +185,7 @@ test "seleccion acotada mantiene el orden para todos los huecos" {
                     .low = low,
                     .high = low + 0x2000,
                     .frame = low + 0x100,
+                    .room = spare(low, low + 0x2000) catch unreachable,
                     .state = if (id == current) .running else if (mask & (@as(usize, 1) << @as(u6, @intCast(id))) != 0) .ready else .empty,
                 };
             }
