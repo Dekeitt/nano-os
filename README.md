@@ -46,6 +46,8 @@ Editor de 14 filas y 24 columnas (hito 34), con rutinas medidas en ARM64 real. [
 
 ![Captura real de QEMU con el editor ampliado](docs/capturas/hito-34-qemu.png)
 
+Cola de IPC y guardados (hito 36): el pico de IPC de 64 B era un error del benchmark, y guardar la nota llena pasa de 19 a 12 operaciones de disco. [Hito 36](docs/38-ipc-tail-grouped-saves.md).
+
 Menos de 1 MiB (hito 33): `zig build persistent-low` abre el escritorio con 512 KiB de RAM; desde el hito 35 el mínimo es 216 KiB. [Hito 33](docs/35-under-1mib.md), [hito 35](docs/37-user-window.md).
 
 Escritorio ligero (hito 32): pinta por franjas y usa 288 KiB de RAM en total, frente a 556. Los escritorios arrancan en silencio; con `-append log` muestran el diagnóstico. [Hito 32](docs/34-light-kernel.md).

@@ -68,7 +68,8 @@ primero podía agotar los ocho tramos en huecos sueltos habiendo sitio seguido.
 | 4 KiB | 19 | 1,36 ms |
 | 64 KiB | 139 | 8,59 ms |
 
-Las escrituras van de sector en sector: agruparlas exigiría más RAM.
+Las escrituras iban de sector en sector. Desde el [hito 36](38-ipc-tail-grouped-saves.md)
+se agrupan hasta siete sin usar más RAM.
 
 ### Verificación
 

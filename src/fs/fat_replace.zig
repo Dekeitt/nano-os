@@ -158,7 +158,7 @@ pub const Replacement = struct {
 
 /// Enlaza o libera una cadena en las dos FAT. La primera copia es la que manda:
 /// las entradas con dueño son iguales en ambas desde el montaje. `loaded` es el
-/// sector de FAT que ya contiene `buffer`.
+/// sector de FAT que ya contiene `buffer`; un fallo termina el guardado y no se reutiliza.
 fn relink(g: fat.Geometry, device: anytype, buffer: *fat.Sector, loaded: *?u32, chain: *const fat.Extents, link: bool) !void {
     const extents = chain.items[0..chain.count];
     for (extents, 0..) |e, i| {
@@ -166,7 +166,6 @@ fn relink(g: fat.Geometry, device: anytype, buffer: *fat.Sector, loaded: *?u32, 
             const index: u32 = @intCast(c / 256);
             if (loaded.* != index) {
                 if (i != 0 or c != e.start) try mirror(g, device, buffer, loaded.*.?);
-                loaded.* = null; // no confiar en una lectura incompleta
                 try device.readSector(1 + index, buffer);
                 loaded.* = index;
             }

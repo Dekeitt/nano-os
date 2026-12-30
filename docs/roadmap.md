@@ -50,6 +50,7 @@ La placa física queda por acordar.
 | 33 Menos de 1 MiB | Imagen baja con descripción de hardware compacta y programas sin duplicar en RAM | Verificado en [PR #36](https://github.com/Dekeitt/nano-os/pull/36) ([informe](35-under-1mib.md)) |
 | 34 Editor más grande | Ventanas por partes, una página de colas, pila de 12 KiB y rutinas medidas en ARM64 real | Verificado en [PR #38](https://github.com/Dekeitt/nano-os/pull/38) ([informe](36-bigger-editor.md)) |
 | 35 Ventana propia | Aplicaciones en TTBR1 con una tabla por proceso, y datos en la página de pila | Verificado en [CI #216](https://github.com/Dekeitt/nano-os/actions/runs/52602971099), Small y Debug ([informe](37-user-window.md)) |
+| 36 Cola de IPC y guardados | Explicar el P95 de 64 B, guardar con menos operaciones y medir arranque, gráficos y planificador (issue #50) | Verificado en local, Small y Debug; CI y hardware pendientes ([informe](38-ipc-tail-grouped-saves.md)) |
 
 ## Portabilidad
 
