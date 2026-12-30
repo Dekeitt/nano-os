@@ -90,15 +90,9 @@ fn expectTranslation(va: u64, pa: u64) !u64 {
 }
 
 fn printRegisters() void {
-    uart.write("MMU: SCTLR=");
-    uart.writeHex(cpu.nano_read_sctlr());
-    uart.write(" TCR=");
-    uart.writeHex(cpu.nano_read_tcr());
-    uart.write(" MAIR=");
-    uart.writeHex(cpu.nano_read_mair());
-    uart.write(" TTBR0=");
-    uart.writeHex(cpu.nano_read_ttbr0());
-    uart.write("\n");
+    uart.print("MMU: SCTLR=$ TCR=$ MAIR=$ TTBR0=$\n", .{
+        cpu.nano_read_sctlr(), cpu.nano_read_tcr(), cpu.nano_read_mair(), cpu.nano_read_ttbr0(),
+    });
 }
 
 pub fn init(comptime probes: bool) !void {
@@ -114,15 +108,7 @@ pub fn init(comptime probes: bool) !void {
     if (start >= ro_start or ro_start >= data_start or data_start >= end or
         (start | ro_start | data_start | end) & (paging.page_size - 1) != 0)
         return error.InvalidKernelBounds;
-    uart.write("MMU: layout text=");
-    uart.writeHex(start);
-    uart.write(" rodata=");
-    uart.writeHex(ro_start);
-    uart.write(" data=");
-    uart.writeHex(data_start);
-    uart.write(" end=");
-    uart.writeHex(end);
-    uart.write("\n");
+    uart.print("MMU: layout text=$ rodata=$ data=$ end=$\n", .{ start, ro_start, data_start, end });
 
     const map_begin = if (options.boot_benchmark) cpu.nano_timer_counter() else 0;
     const before = physical.allocator.free_pages;
@@ -154,28 +140,13 @@ pub fn init(comptime probes: bool) !void {
     const cost = tables.table_count + @as(usize, if (probes) 1 else 0);
     if (before - physical.allocator.free_pages != cost) return error.PageAccounting;
 
-    uart.write("MMU: root=");
-    uart.writeHex(tables.root);
-    uart.write(" tables=");
-    uart.writeDecimal(tables.table_count);
-    uart.write(" pages=");
-    uart.writeDecimal(tables.pages);
-    uart.write(" blocks=");
-    uart.writeDecimal(tables.blocks);
-    uart.write(" scratch=");
-    uart.writeDecimal(if (probes) 1 else 0);
-    uart.write(" free=");
-    uart.writeDecimal(physical.allocator.free_pages);
-    uart.write("\n");
+    uart.print("MMU: root=$ tables=% pages=% blocks=% scratch=% free=%\n", .{
+        tables.root, tables.table_count, tables.pages, tables.blocks, if (probes) 1 else 0, physical.allocator.free_pages,
+    });
 
     if (options.boot_benchmark) {
         uart.write(if (options.boot_map_bitmap) "BOOTMEM: range_backend=bitmap checks=" else "BOOTMEM: range_backend=page checks=");
-        uart.writeDecimal(range_checks);
-        uart.write("\nBOOTMEM: map_ticks=");
-        uart.writeDecimal(map_ticks);
-        uart.write(" freq=");
-        uart.writeDecimal(cpu.nano_timer_frequency());
-        uart.write("\n");
+        uart.print("%\nBOOTMEM: map_ticks=% freq=%\n", .{ range_checks, map_ticks, cpu.nano_timer_frequency() });
     }
 
     // Tras activar, ningún error puede devolver los marcos de tablas al PMM.
@@ -213,13 +184,7 @@ pub fn init(comptime probes: bool) !void {
         pa.* = marker;
         const par = try expectTranslation(probe_alias, scratch);
         if (alias.* != marker or probe_alias == scratch) return error.AliasRead;
-        uart.write("MMU: alias=");
-        uart.writeHex(probe_alias);
-        uart.write(" physical=");
-        uart.writeHex(scratch);
-        uart.write(" PAR=");
-        uart.writeHex(par);
-        uart.write("\n");
+        uart.print("MMU: alias=$ physical=$ PAR=$\n", .{ probe_alias, scratch, par });
         if (!exceptions.probeProtectedWrite(probe_alias, ~marker) or alias.* != marker or pa.* != marker)
             return error.AliasProtection;
 
@@ -229,9 +194,7 @@ pub fn init(comptime probes: bool) !void {
         const original = ro.*;
         if (!exceptions.probeProtectedWrite(ro_addr, ~original) or ro.* != original)
             return error.RodataProtection;
-        uart.write("MMU: rodata=");
-        uart.writeHex(ro_addr);
-        uart.write(" unchanged\nNANO_MMU_OK\n");
+        uart.print("MMU: rodata=$ unchanged\nNANO_MMU_OK\n", .{ro_addr});
     }
 }
 

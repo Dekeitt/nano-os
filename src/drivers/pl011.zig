@@ -1,6 +1,7 @@
 //! Consola UART PL011 por sondeo, exclusiva de la máquina QEMU virt-8.2.
 //! La dirección y el reloj son constantes del perfil de plataforma, no de ARM.
 
+const std = @import("std");
 const cpu = @import("../arch/aarch64/cpu.zig");
 const options = @import("boot_options");
 const base: usize = 0x0900_0000;
@@ -107,6 +108,26 @@ pub fn writeDecimal(value: u64) void {
         if (n == 0) break;
     }
     write(digits[i..]);
+}
+
+/// Una línea de diagnóstico: cada `%` es el siguiente valor en decimal y cada `$`,
+/// en hexadecimal. Un texto por línea ocupa bastante menos código que una llamada
+/// por trozo, y el número de valores se comprueba al compilar.
+pub inline fn print(comptime text: []const u8, values: [std.mem.count(u8, text, "%") + std.mem.count(u8, text, "$")]u64) void {
+    printValues(text, &values);
+}
+fn printValues(text: []const u8, values: [*]const u64) void {
+    if (can_be_quiet and !verbose) return;
+    var used: usize = 0;
+    var start: usize = 0;
+    for (text, 0..) |c, i| {
+        if (c != '%' and c != '$') continue;
+        write(text[start..i]);
+        if (c == '%') writeDecimal(values[used]) else writeHex(values[used]);
+        used += 1;
+        start = i + 1;
+    }
+    write(text[start..]);
 }
 
 /// Bytes de usuario sin normalizar CR/LF. Presupuesto por byte, no una

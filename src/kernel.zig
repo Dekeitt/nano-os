@@ -45,11 +45,7 @@ fn start() !void {
     var map: region.MemoryMap = undefined;
     try physical.read(&map);
     uart.setVerbose(map.log);
-    uart.write("CPU: EL1; BSS: OK\n");
-    uart.write("NANO_BOOT_OK\n");
-    uart.write("VECTORS: VBAR=");
-    uart.writeHex(vbar);
-    uart.write("\n");
+    uart.print("CPU: EL1; BSS: OK\nNANO_BOOT_OK\nVECTORS: VBAR=$\n", .{vbar});
 
     if (options.probes) {
         if (!exceptions.probe()) bootError("BRK/context/ERET probe");
@@ -69,13 +65,7 @@ fn start() !void {
     const frequency = timer.prepare() orelse bootError("invalid CNTFRQ");
     gic.init();
     if (options.shell or options.storage) gic.enableConsoleWake(uart.intid);
-    uart.write("GICv2: timer INTID=");
-    uart.writeDecimal(gic.timer_intid);
-    uart.write("\nTIMER: frequency=");
-    uart.writeDecimal(frequency);
-    uart.write(" Hz, rate=");
-    uart.writeDecimal(timer.tick_hz);
-    uart.write(" Hz\n");
+    uart.print("GICv2: timer INTID=%\nTIMER: frequency=% Hz, rate=% Hz\n", .{ gic.timer_intid, frequency, timer.tick_hz });
 
     timer.start();
     cpu.nano_enable_irq();
@@ -91,9 +81,7 @@ fn start() !void {
         cpu.nano_enable_irq();
         while (timer.ticks() <= after) cpu.nano_wait_irq();
         // Solo el hilo principal puede emitir este marcador después de ERET.
-        uart.write("TIMER: IRQ count=");
-        uart.writeDecimal(timer.ticks());
-        uart.write("\nNANO_TIMER_OK\n");
+        uart.print("TIMER: IRQ count=%\nNANO_TIMER_OK\n", .{timer.ticks()});
     } else if (options.storage) {
         try storage.run();
     } else if (options.desktop) {

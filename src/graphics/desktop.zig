@@ -122,19 +122,9 @@ fn present(gpu: *gpu_driver.Gpu, number: *u64) !u64 {
     try gpu.present(dirty);
     surface.clearDirty();
     number.* += 1;
-    uart.write("DESK: frame=");
-    uart.writeDecimal(number.*);
-    uart.write(" rect=");
-    uart.writeDecimal(dirty.x);
-    uart.write(",");
-    uart.writeDecimal(dirty.y);
-    uart.write(",");
-    uart.writeDecimal(dirty.w);
-    uart.write(",");
-    uart.writeDecimal(dirty.h);
-    uart.write(" bytes=");
-    uart.writeDecimal(@as(u64, dirty.w) * dirty.h * 4);
-    uart.write("\n");
+    uart.print("DESK: frame=% rect=%,%,%,% bytes=%\n", .{
+        number.*, dirty.x, dirty.y, dirty.w, dirty.h, @as(u64, dirty.w) * dirty.h * 4,
+    });
     return number.*;
 }
 pub fn run() !void {
@@ -179,8 +169,7 @@ fn gpuTimeoutProbe() !void {
     if (gpu.transfer(rect,0)) |_| return error.GpuReusedDma else |err| {
         if (err != error.GpuNotReady) return err;
     }
-    uart.write("GPU TIMEOUT retained="); uart.writeDecimal(pages+1);
-    uart.write(" retry=denied fence=4 empty="); uart.writeDecimal(route.emptyCount()-empty_before); uart.write("\n");
+    uart.print("GPU TIMEOUT retained=% retry=denied fence=4 empty=%\n", .{ pages+1, route.emptyCount()-empty_before });
     try gpu.reset();
     route.report();
     scrub(fb,pages); scrub(queue,1); safe = true;
@@ -188,8 +177,7 @@ fn gpuTimeoutProbe() !void {
     try physical.allocator.freeRun(fb,pages);
     owned = false;
     if (physical.allocator.free_pages != initial or physical.allocator.state(queue) != .free) return error.GpuTimeoutReset;
-    uart.write("GPU TIMEOUT reset=ok initial="); uart.writeDecimal(initial);
-    uart.write(" restored="); uart.writeDecimal(physical.allocator.free_pages); uart.write("\n");
+    uart.print("GPU TIMEOUT reset=ok initial=% restored=%\n", .{ initial, physical.allocator.free_pages });
     const tick = timer.ticks();
     cpu.nano_enable_irq();
     while (timer.ticks() == tick) cpu.nano_wait_irq();
@@ -201,11 +189,7 @@ fn runPersistent() !void {
     var owner = try @import("../fs/desktop_disk.zig").Owner.open();
     defer owner.close() catch {}; // fallo de reset conserva la página DMA
     if (physical.allocator.free_pages+1 != initial) return error.PersistentAccounting;
-    uart.write("PERSIST: initial=");
-    uart.writeDecimal(initial);
-    uart.write(" ro=");
-    uart.writeDecimal(@intFromBool(owner.dev.read_only));
-    uart.write("\n");
+    uart.print("PERSIST: initial=% ro=%\n", .{ initial, @intFromBool(owner.dev.read_only) });
     if (options.block_timeout_probe) {
         try blockTimeoutProbe(&owner,initial);
         return;
@@ -213,9 +197,7 @@ fn runPersistent() !void {
     var store = suite.FatStore{.device=&owner.dev};
     var rejected_mount = false;
     if (store.mount()) |_| {
-        uart.write("PERSIST: mounted files=");
-        uart.writeDecimal(store.vol.count);
-        uart.write("\n");
+        uart.print("PERSIST: mounted files=%\n", .{store.vol.count});
         try runDesktop(&store);
     } else |err| {
         rejected_mount = true;
@@ -229,15 +211,9 @@ fn runPersistent() !void {
     if (options.block_irq and options.block_benchmark) @import("../drivers/block_irq.zig").report();
     if (physical.allocator.free_pages != initial or physical.allocator.state(owner.dev.dma) != .free)
         return error.PersistentLeak;
-    uart.write("PERSIST: restored=");
-    uart.writeDecimal(initial);
-    uart.write(" reads=");
-    uart.writeDecimal(owner.dev.reads);
-    uart.write(" writes=");
-    uart.writeDecimal(owner.dev.writes);
-    uart.write(" flushes=");
-    uart.writeDecimal(owner.dev.flushes);
-    uart.write("\n");
+    uart.print("PERSIST: restored=% reads=% writes=% flushes=%\n", .{
+        initial, owner.dev.reads, owner.dev.writes, owner.dev.flushes,
+    });
     uart.write(if (rejected_mount) "NANO_PERSIST_REJECT_OK\n" else "NANO_PERSIST_OK\n");
     if (options.idle_tickless) {
         // Un plazo real, sin periódico: IRQ enmascaradas hasta WFI, como
@@ -255,9 +231,7 @@ fn runPersistent() !void {
         if (timer.ticks() -% tick != 1 or !timer.deadlineComplete() or elapsed < timer.quantum())
             return error.IdleDeadline;
         if (options.idle_benchmark) {
-            uart.write("IDLE DEADLINE elapsed="); uart.writeDecimal(elapsed);
-            uart.write(" quantum="); uart.writeDecimal(timer.quantum());
-            uart.write(" irq=1 ctl=0\n");
+            uart.print("IDLE DEADLINE elapsed=% quantum=% irq=1 ctl=0\n", .{ elapsed, timer.quantum() });
         }
         cpu.nano_enable_irq();
     } else {
@@ -289,7 +263,7 @@ fn blockTimeoutProbe(owner: *@import("../fs/desktop_disk.zig").Owner, initial: u
     try owner.close();
     if (physical.allocator.state(owner.dev.dma) != .free or physical.allocator.free_pages != initial)
         return error.BlockTimeoutReset;
-    uart.write("BLOCK TIMEOUT reset=ok restored="); uart.writeDecimal(initial); uart.write("\n");
+    uart.print("BLOCK TIMEOUT reset=ok restored=%\n", .{initial});
     const tick = timer.ticks();
     cpu.nano_enable_irq();
     while (timer.ticks() == tick) cpu.nano_wait_irq();
@@ -341,11 +315,7 @@ fn runDesktop(backing: ?*suite.FatStore) !void {
     if (options.apps) {
         if (options.apps_disk) try events.start(&keyboard, &mouse);
         defer if (options.apps_disk) events.stop();
-        uart.write("APPS: dma_pages=");
-        uart.writeDecimal(pages + 1);
-        uart.write(" initial=");
-        uart.writeDecimal(initial);
-        uart.write("\n");
+        uart.print("APPS: dma_pages=% initial=%\n", .{ pages + 1, initial });
         var frame = suite.pending.Frame{ .memory = @ptrFromInt(fb) };
         try suite.run(&frame, &gpu, &keyboard, &mouse, &.{ fb, fb + (pages - 1) * 4096, queues, base, devices.keyboard, devices.mouse }, backing);
         if (options.apps_disk) events.report();
@@ -362,13 +332,7 @@ fn runDesktop(backing: ?*suite.FatStore) !void {
     const count = p.branch.count;
     const frames = p.branch.frame_count;
     if (physical.allocator.free_pages + frames != device_free) return error.DesktopProcAccounting;
-    uart.write("DESK: isolated EL0 pages=");
-    uart.writeDecimal(frames);
-    uart.write(" dma_pages=76 initial=");
-    uart.writeDecimal(initial);
-    uart.write(" free=");
-    uart.writeDecimal(physical.allocator.free_pages);
-    uart.write("\n");
+    uart.print("DESK: isolated EL0 pages=% dma_pages=76 initial=% free=%\n", .{ frames, initial, physical.allocator.free_pages });
     saved = std.mem.zeroes(Frame);
     fp.reset(&saved_fp);
     defer fp.reset(&saved_fp);
@@ -409,11 +373,7 @@ fn runDesktop(backing: ?*suite.FatStore) !void {
     if (options.apps) {
         uart.write("\nNANO_APPS_OK\n");
     } else {
-        uart.write(" rejected=");
-        uart.writeDecimal(rejected);
-        uart.write(" frames=");
-        uart.writeDecimal(number);
-        uart.write("\nNANO_DESKTOP_OK\n");
+        uart.print(" rejected=% frames=%\nNANO_DESKTOP_OK\n", .{ rejected, number });
     }
     if (options.apps_disk) return;
     cpu.nano_enable_irq();

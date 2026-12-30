@@ -98,7 +98,7 @@ const Key = enum { other, address_cells, bootargs, size_cells, interrupt_cells, 
 /// `strings` termina en NUL (ver terminated), así que la comparación nunca sale del
 /// bloque: el primer byte distinto, NUL incluido, la corta.
 fn keyOf(strings: []const u8, offset: usize) Key {
-    const Candidate = struct { name: [:0]const u8, key: Key };
+    const Candidate = struct { name: [*:0]const u8, key: Key }; // sin longitud: basta el NUL
     const candidates: []const Candidate = switch (strings[offset]) {
         '#' => &.{ .{ .name = "#address-cells", .key = .address_cells }, .{ .name = "#size-cells", .key = .size_cells }, .{ .name = "#interrupt-cells", .key = .interrupt_cells } },
         'b' => &.{.{ .name = "bootargs", .key = .bootargs }},

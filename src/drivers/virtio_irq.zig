@@ -27,7 +27,7 @@ fn Endpoint(comptime label: []const u8) type {
             route = .{.base=base,.id=r.id};
             errdefer route = .{};
             try gic.enableVirtio(r.id,r.edge);
-            uart.write(label ++ ": irq id="); uart.writeDecimal(r.id); uart.write("\n");
+            uart.write(label ++ ": irq id="); uart.print("%\n", .{r.id});
         }
         pub fn stop(base: usize) void {
             if (route.id == 0) return;
@@ -61,10 +61,7 @@ fn Endpoint(comptime label: []const u8) type {
         }
         pub fn report() void {
             const d=stats();
-            uart.write(label ++ " IRQ total="); uart.writeDecimal(d.count);
-            uart.write(" used="); uart.writeDecimal(d.used);
-            uart.write(" config="); uart.writeDecimal(d.config);
-            uart.write(" empty="); uart.writeDecimal(d.empty); uart.write("\n");
+            uart.write(label ++ " IRQ total="); uart.print("% used=% config=% empty=%\n", .{ d.count, d.used, d.config, d.empty });
         }
     };
 }

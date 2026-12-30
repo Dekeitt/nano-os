@@ -55,11 +55,7 @@ pub fn start(keyboard: *input.Input, mouse: *input.Input) !void {
             ports[i] = .{ .base = dev.base, .id = route.id };
             try gic.enableVirtio(route.id, route.edge);
         }
-        uart.write("INPUT: irq keyboard=");
-        uart.writeDecimal(ports[0].id);
-        uart.write(" mouse=");
-        uart.writeDecimal(ports[1].id);
-        uart.write("\n");
+        uart.print("INPUT: irq keyboard=% mouse=%\n", .{ ports[0].id, ports[1].id });
     } else uart.write("INPUT: poll\n");
 }
 
@@ -94,14 +90,9 @@ fn record(event: input.Event, is_mouse: bool) void {
     if (options.input_benchmark) {
         last_event = delivered;
         last_counter = cpu.nano_timer_counter();
-        uart.write("INPUT EVENT seq="); uart.writeDecimal(last_event);
-        uart.write(" kind="); uart.writeDecimal(event.kind);
-        uart.write(" code="); uart.writeDecimal(event.code);
-        uart.write(" value="); uart.writeHex(@as(u32,@bitCast(event.value)));
-        uart.write(" counter="); uart.writeDecimal(last_counter);
-        uart.write(" irq="); uart.writeDecimal(irqData(@intFromBool(is_mouse)).count);
-        uart.write(" irq_counter="); uart.writeDecimal(irqData(@intFromBool(is_mouse)).last);
-        uart.write("\n");
+        uart.print("INPUT EVENT seq=% kind=% code=% value=$ counter=% irq=% irq_counter=%\n", .{
+            last_event, event.kind, event.code, @as(u32,@bitCast(event.value)), last_counter, irqData(@intFromBool(is_mouse)).count, irqData(@intFromBool(is_mouse)).last,
+        });
     }
 }
 
@@ -109,21 +100,14 @@ fn record(event: input.Event, is_mouse: bool) void {
 pub fn presented() void {
     if (last_event == 0) return; // escena inicial, no causada por entrada
     const elapsed = cpu.nano_timer_counter() -% last_counter;
-    uart.write("INPUT PRESENT seq="); uart.writeDecimal(last_event);
-    uart.write(" ticks="); uart.writeDecimal(elapsed);
-    uart.write("\n");
+    uart.print("INPUT PRESENT seq=% ticks=%\n", .{ last_event, elapsed });
     last_event = 0;
 }
 
 pub fn report() void {
-    uart.write("INPUT: summary keyboard_irq="); uart.writeDecimal(irqData(0).count);
-    uart.write(" mouse_irq="); uart.writeDecimal(irqData(1).count);
-    uart.write(" empty_irq="); uart.writeDecimal(irqData(0).empty + irqData(1).empty);
-    uart.write(" polls="); uart.writeDecimal(polls);
-    uart.write(" waits="); uart.writeDecimal(waits);
-    uart.write(" timer_only="); uart.writeDecimal(timer_only);
-    uart.write(" events="); uart.writeDecimal(delivered);
-    uart.write("\n");
+    uart.print("INPUT: summary keyboard_irq=% mouse_irq=% empty_irq=% polls=% waits=% timer_only=% events=%\n", .{
+        irqData(0).count, irqData(1).count, irqData(0).empty + irqData(1).empty, polls, waits, timer_only, delivered,
+    });
 }
 
 pub fn waitEvent(keyboard: *input.Input, mouse: *input.Input, prefer_mouse: *bool) !u64 {
@@ -178,12 +162,7 @@ pub fn waitEvent(keyboard: *input.Input, mouse: *input.Input, prefer_mouse: *boo
 fn idleMark(label: []const u8, before_waits: u64, before_timer: u64) void {
     const now = cpu.nano_timer_counter();
     uart.write("IDLE "); uart.write(label);
-    uart.write(" seq="); uart.writeDecimal(idle_seq);
-    uart.write(" counter="); uart.writeDecimal(now);
-    uart.write(" clock="); uart.writeDecimal(timer.clockAt(now));
-    uart.write(" irq="); uart.writeDecimal(timer.ticks()-before_timer);
-    uart.write(" waits="); uart.writeDecimal(waits-before_waits);
-    uart.write(" total_input="); uart.writeDecimal(totalIrq());
-    uart.write(" ctl="); uart.writeDecimal(cpu.nano_timer_control() & 1);
-    uart.write("\n");
+    uart.print(" seq=% counter=% clock=% irq=% waits=% total_input=% ctl=%\n", .{
+        idle_seq, now, timer.clockAt(now), timer.ticks()-before_timer, waits-before_waits, totalIrq(), cpu.nano_timer_control() & 1,
+    });
 }

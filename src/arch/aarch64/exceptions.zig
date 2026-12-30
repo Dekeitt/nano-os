@@ -59,17 +59,7 @@ pub fn probeProtectedWrite(target: u64, value: u64) bool {
 }
 
 fn diagnostic(frame: *const Frame) void {
-    uart.write("slot=");
-    uart.writeDecimal(frame.slot);
-    uart.write(" ESR=");
-    uart.writeHex(frame.esr);
-    uart.write(" ELR=");
-    uart.writeHex(frame.elr);
-    uart.write(" FAR=");
-    uart.writeHex(frame.far);
-    uart.write(" SPSR=");
-    uart.writeHex(frame.spsr);
-    uart.write("\n");
+    uart.print("slot=% ESR=$ ELR=$ FAR=$ SPSR=$\n", .{ frame.slot, frame.esr, frame.elr, frame.far, frame.spsr });
 }
 
 fn fatal(frame: *const Frame, reason: []const u8) noreturn {
@@ -134,7 +124,7 @@ inline fn dispatch(frame: *Frame) !*Frame {
                     try storage.onSync(frame);
                 } else if (options.apps and suite.isActive()) {
                     try suite.onSync(frame);
-                } else if (options.desktop and desktop.isActive()) {
+                } else if (options.desktop and !options.apps and desktop.isActive()) {
                     try desktop.onSync(frame);
                 } else if (options.ipc and ipc.isActive()) {
                     try ipc.onSync(frame);
@@ -167,7 +157,7 @@ inline fn dispatch(frame: *Frame) !*Frame {
                         try storage.onIrq(frame);
                     } else if (options.apps and suite.isActive()) {
                         try suite.onIrq(frame);
-                    } else if (options.desktop and desktop.isActive()) {
+                    } else if (options.desktop and !options.apps and desktop.isActive()) {
                         try desktop.onIrq(frame);
                     } else if (options.ipc and ipc.isActive()) {
                         try ipc.onIrq(frame);
@@ -205,9 +195,7 @@ inline fn dispatch(frame: *Frame) !*Frame {
             }
             // Un ID válido requiere EOI incluso si vamos a detenernos por error.
             gic.end(token);
-            uart.write("IRQ inesperada INTID=");
-            uart.writeDecimal(id);
-            uart.write("\n");
+            uart.print("IRQ inesperada INTID=%\n", .{id});
             fatal(frame, "IRQ no reconocida o temporizador sin ISTATUS");
         },
         else => fatal(frame, "vector no soportado"),

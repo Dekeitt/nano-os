@@ -219,13 +219,9 @@ pub const Gpu = struct {
         self.commands += 1;
         if (options.gpu_wait_benchmark) {
             const elapsed = cpu.nano_timer_counter() -% start;
-            uart.write("GPU CMD seq="); uart.writeDecimal(self.commands);
-            uart.write(" kind="); uart.writeDecimal(h.kind);
-            uart.write(" fence="); uart.writeDecimal(h.fence);
-            uart.write(" probes="); uart.writeDecimal(stats.probes);
-            uart.write(" waits="); uart.writeDecimal(stats.waits);
-            uart.write(" irq="); uart.writeDecimal(if (options.gpu_irq) irq.count()-irq_before else 0);
-            uart.write(" ticks="); uart.writeDecimal(elapsed); uart.write("\n");
+            uart.print("GPU CMD seq=% kind=% fence=% probes=% waits=% irq=% ticks=%\n", .{
+                self.commands, h.kind, h.fence, stats.probes, stats.waits, if (options.gpu_irq) irq.count()-irq_before else 0, elapsed,
+            });
         }
     }
 
@@ -240,9 +236,7 @@ pub const Gpu = struct {
             if (timer.ioExpired() or elapsed >= limit) {
                 if (options.gpu_timeout_probe) {
                     if (!armed or !timer.ioExpired()) return error.GpuTimeoutIrqMissing;
-                    uart.write("GPU DEADLINE elapsed="); uart.writeDecimal(elapsed);
-                    uart.write(" limit="); uart.writeDecimal(limit);
-                    uart.write(" irq=1 ctl="); uart.writeDecimal(cpu.nano_timer_control() & 1); uart.write("\n");
+                    uart.print("GPU DEADLINE elapsed=% limit=% irq=1 ctl=%\n", .{ elapsed, limit, cpu.nano_timer_control() & 1 });
                 }
                 return error.GpuTimeout;
             }
