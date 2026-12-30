@@ -10,7 +10,7 @@ const uart = @import("pl011.zig");
 
 pub const sector_size = 512;
 pub const Sector = [sector_size]u8;
-/// Sectores contiguos por lectura: lo que queda de la página tras las colas.
+/// Sectores contiguos por petición: lo que queda de la página tras las colas.
 pub const max_run = 7;
 const data_offset = 512;
 const status_offset = 160;
@@ -76,7 +76,7 @@ pub const Block = struct {
     fn used(b: *const Block) *volatile Used {
         return @ptrFromInt(b.dma + 80);
     }
-    fn data(b: *const Block) *Sector {
+    fn data(b: *const Block) *[max_run]Sector {
         return @ptrFromInt(b.dma + data_offset);
     }
     fn status(b: *const Block) *volatile u8 {
@@ -141,7 +141,10 @@ pub const Block = struct {
         }
         return error.BlockConfigChanged;
     }
+    /// Única puerta al dispositivo: rango, permiso y estado se comprueban aquí.
     fn request(b: *Block, kind: u32, lba: u64, sectors: u32) !void {
+        if (sectors > max_run or sectors > b.capacity or lba > b.capacity - sectors) return error.OutOfRange;
+        if (kind != 0 and b.read_only) return error.AccessDenied;
         b.held = 0;
         if (!b.ready or b.read(0x70) & 0xc0 != 0) return error.BlockNotReady;
         if (options.block_irq) {
@@ -165,20 +168,23 @@ pub const Block = struct {
         b.desc()[status_idx] = .{ .addr = b.dma + status_offset, .len = 1, .flags = 2, .next = 0 };
         b.avail().ring[old % n] = 0;
         cpu.nano_dsb();
-        const next = old +% 1;
-        b.avail().idx = next;
+        b.avail().idx = old +% 1;
         cpu.nano_dsb();
+        // Tras publicación, cualquier fallo de transporte prohíbe reutilizar DMA
+        // hasta reset confirmado; errores de estado completados también son fail-stop.
+        b.complete(kind, lba, sectors, old) catch |err| {
+            b.ready = false;
+            uart.alert();
+            uart.print("BLOCK: request failed kind=% reason=", .{kind}); uart.write(error_name.of(err)); uart.write("\n");
+            return err;
+        };
+    }
+    /// Avisa al dispositivo y espera. Aparte de request para que el diagnóstico solo
+    /// lleve los nombres de los errores que pueden darse aquí.
+    fn complete(b: *Block, kind: u32, lba: u64, sectors: u32, old: u16) !void {
         const measured_start = if (options.block_irq or options.block_benchmark) cpu.nano_timer_counter() else 0;
         const irq_before = if (options.block_irq and options.block_benchmark) irq.count() else 0;
         if (!options.block_timeout_probe) b.write(0x50, 0);
-        // Tras publicación, cualquier fallo de transporte prohíbe reutilizar DMA
-        // hasta reset confirmado; errores de estado completados también son fail-stop.
-        errdefer |err| {
-            b.ready = false;
-            uart.alert();
-            uart.write("BLOCK: request failed kind="); uart.writeDecimal(kind);
-            uart.write(" reason="); uart.write(error_name.of(err)); uart.write("\n");
-        }
         const start = if (options.block_irq or options.block_benchmark) measured_start else cpu.nano_timer_counter();
         const limit = cpu.nano_timer_frequency() * 3;
         var stats: WaitStats = .{};
@@ -195,7 +201,7 @@ pub const Block = struct {
             if (options.block_benchmark) stats.probes += 1;
         }
         cpu.nano_dsb();
-        if (b.used().idx != next) return error.BlockUsedIndex;
+        if (b.used().idx != old +% 1) return error.BlockUsedIndex;
         const entry = b.used().ring[old % n];
         if (entry.id != 0 or entry.len != @as(u32, if (kind == 0) sector_size * sectors + 1 else 1)) return error.BlockReply;
         if (b.status().* != 0) return error.BlockIo;
@@ -212,13 +218,9 @@ pub const Block = struct {
         }
         if (options.block_benchmark) {
             const elapsed = cpu.nano_timer_counter() -% measured_start;
-            uart.write("BLOCK REQUEST seq="); uart.writeDecimal(b.reads+b.writes+b.flushes+1);
-            uart.write(" kind="); uart.writeDecimal(kind);
-            uart.write(" lba="); uart.writeDecimal(lba);
-            uart.write(" probes="); uart.writeDecimal(stats.probes);
-            uart.write(" waits="); uart.writeDecimal(stats.waits);
-            uart.write(" irq="); uart.writeDecimal(if (options.block_irq) irq.count()-irq_before else 0);
-            uart.write(" ticks="); uart.writeDecimal(elapsed); uart.write("\n");
+            uart.print("BLOCK REQUEST seq=% kind=% lba=% probes=% waits=% irq=% ticks=%\n", .{
+                b.reads+b.writes+b.flushes+1, kind, lba, stats.probes, stats.waits, if (options.block_irq) irq.count()-irq_before else 0, elapsed,
+            });
         }
     }
 
@@ -234,9 +236,9 @@ pub const Block = struct {
             if (timer.ioExpired() or elapsed >= limit) {
                 if (options.block_timeout_probe) {
                     if (!armed or !timer.ioExpired()) return error.BlockTimeoutIrqMissing;
-                    uart.write("BLOCK DEADLINE elapsed="); uart.writeDecimal(elapsed);
-                    uart.write(" limit="); uart.writeDecimal(limit);
-                    uart.write(" irq=1 ctl="); uart.writeDecimal(cpu.nano_timer_control() & 1); uart.write("\n");
+                    uart.print("BLOCK DEADLINE elapsed=% limit=% irq=1 ctl=%\n", .{
+                        elapsed, limit, cpu.nano_timer_control() & 1,
+                    });
                 }
                 return error.BlockTimeout;
             }
@@ -256,36 +258,44 @@ pub const Block = struct {
         }
     }
     pub fn readSector(b: *Block, lba: u64, dest: *Sector) !void {
-        if (lba >= b.capacity) return error.OutOfRange;
+        dest.* = (try b.edit(lba)).*;
+    }
+    /// Lee un sector para modificarlo en la propia página DMA y devolverlo con
+    /// writeRun. Nunca se ofrece después como lectura.
+    pub fn edit(b: *Block, lba: u64) !*Sector {
         try b.request(0, lba, 1);
-        dest.* = b.data().*;
         b.reads += 1;
+        return &b.data()[0];
     }
     /// Sector en la página DMA, válido hasta la siguiente petición. Si no está,
     /// lee hasta `sectors` contiguos desde él de una vez.
     pub fn view(b: *Block, lba: u64, sectors: u32) !*const Sector {
         if (lba < b.held_lba or lba - b.held_lba >= b.held) {
-            if (sectors == 0 or sectors > max_run or lba >= b.capacity or sectors > b.capacity - lba)
-                return error.OutOfRange;
             try b.request(0, lba, sectors);
             b.reads += 1;
             b.held_lba = lba;
             b.held = sectors;
         }
-        return @ptrFromInt(b.dma + data_offset + (lba - b.held_lba) * sector_size);
+        return &b.data()[@intCast(lba - b.held_lba)];
     }
-    pub fn writeSector(b: *Block, lba: u64, src: *const Sector) !void {
-        if (lba >= b.capacity) return error.OutOfRange;
-        if (b.read_only) return error.AccessDenied;
+    /// Prepara el sector `index` del próximo writeRun. Cualquier otra petición
+    /// intermedia lo pierde: quien prepara debe escribir antes de pedir nada más.
+    pub fn stage(b: *Block, index: usize, src: *const Sector) !void {
         // No escribir la página DMA tras un timeout: podría seguir en vuelo.
         if (!b.ready or b.used().idx != b.avail().idx) return error.BlockNotReady;
         b.held = 0;
-        b.data().* = src.*;
-        try b.request(1, lba, 1);
+        b.data()[index] = src.*;
+    }
+    /// Escribe los `sectors` primeros sectores de la página en una petición.
+    pub fn writeRun(b: *Block, lba: u64, sectors: u32) !void {
+        try b.request(1, lba, sectors);
         b.writes += 1;
     }
+    pub fn writeSector(b: *Block, lba: u64, src: *const Sector) !void {
+        try b.stage(0, src);
+        try b.writeRun(lba, 1);
+    }
     pub fn flush(b: *Block) !void {
-        if (b.read_only or !b.has_flush) return error.AccessDenied;
         try b.request(4, 0, 0);
         b.flushes += 1;
     }

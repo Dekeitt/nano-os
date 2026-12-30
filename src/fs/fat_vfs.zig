@@ -105,6 +105,8 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
             if (h.flags & 1 == 0) return error.AccessDenied;
             if (requested > s.read_buffer.len) return error.Invalid;
             if (s.uncertain) return error.VolumeUncertain;
+            // Leer usa la misma página DMA donde un reemplazo agrupa sus datos.
+            if (cached) if (s.replacement) |*r| try r.drain(&s.vol, s.device);
             const f = &s.vol.files[h.file.?];
             if (h.offset > f.size) return error.Corrupt;
             const length = @min(requested, f.size-h.offset);

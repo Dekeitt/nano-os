@@ -10,6 +10,7 @@ pub const Disk = struct {
     read_only: bool = false,
     /// Peticiones de cualquier tipo.
     reads: usize = 0,
+    writes: usize = 0,
     fail_at: usize = std.math.maxInt(usize),
     failed: bool = false,
     page: [run_limit]Sector = undefined,
@@ -64,9 +65,10 @@ pub const Disk = struct {
             for (&d.sectors[data_start + @as(usize, c) - 2], 0..) |*b, j| b.* = byte(name, i * 512 + j);
         }
     }
-    fn forget(d: *Disk) !void {
+    /// Una lectura machaca la página entera; escribir y FLUSH la dejan como está.
+    fn request(d: *Disk, reading: bool) !void {
         d.held = 0;
-        @memset(std.mem.asBytes(&d.page), 0xdd);
+        if (reading) @memset(std.mem.asBytes(&d.page), 0xdd);
         if (d.reads == d.fail_at) {
             d.failed = true;
             return error.BlockIo;
@@ -74,31 +76,47 @@ pub const Disk = struct {
         d.reads += 1;
     }
     pub fn readSector(d: *Disk, lba: u64, dest: *Sector) !void {
+        dest.* = (try d.edit(lba)).*;
+    }
+    pub fn edit(d: *Disk, lba: u64) !*Sector {
         if (lba >= d.capacity) return error.OutOfRange;
-        try d.forget();
-        dest.* = d.sectors[@intCast(lba)];
+        try d.request(true);
+        d.page[0] = d.sectors[@intCast(lba)];
+        return &d.page[0];
     }
     pub fn view(d: *Disk, lba: u64, sectors: u32) !*const Sector {
         if (lba < d.held_lba or lba - d.held_lba >= d.held) {
             if (sectors == 0 or sectors > run_limit or lba >= d.capacity or sectors > d.capacity - lba) return error.OutOfRange;
-            try d.forget();
+            try d.request(true);
             @memcpy(d.page[0..sectors], d.sectors[@intCast(lba)..][0..sectors]);
             d.held_lba = lba;
             d.held = sectors;
         }
         return &d.page[@intCast(lba - d.held_lba)];
     }
+    pub fn stage(d: *Disk, index: usize, src: *const Sector) !void {
+        if (d.read_only) return error.AccessDenied;
+        d.held = 0;
+        d.page[index] = src.*;
+    }
+    pub fn writeRun(d: *Disk, lba: u64, sectors: u32) !void {
+        if (sectors == 0 or sectors > run_limit or lba >= d.capacity or sectors > d.capacity - lba) return error.OutOfRange;
+        if (d.read_only) return error.AccessDenied;
+        // Una escritura que falla también pudo llegar al disco, entera o en parte:
+        // cada sector cuenta por separado para los cortes.
+        if (d.logging) for (d.page[0..sectors], 0..) |data, i|
+            try d.log.append(t.allocator, .{ .lba = @as(usize, @intCast(lba)) + i, .data = data });
+        try d.request(false);
+        d.writes += 1;
+        @memcpy(d.sectors[@intCast(lba)..][0..sectors], d.page[0..sectors]);
+    }
     pub fn writeSector(d: *Disk, lba: u64, src: *const Sector) !void {
         if (lba >= d.capacity) return error.OutOfRange;
-        if (d.read_only) return error.AccessDenied;
-        const copy = src.*; // src puede estar en la página que se machaca
-        // Una escritura que falla también pudo llegar al disco: cuenta para los cortes.
-        if (d.logging) try d.log.append(t.allocator, .{ .lba = @intCast(lba), .data = copy });
-        try d.forget();
-        d.sectors[@intCast(lba)] = copy;
+        try d.stage(0, src);
+        try d.writeRun(lba, 1);
     }
     pub fn flush(d: *Disk) !void {
-        try d.forget();
+        try d.request(false);
         if (d.logging) try d.log.append(t.allocator, null);
     }
 };

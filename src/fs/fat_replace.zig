@@ -23,6 +23,8 @@ pub const Replacement = struct {
     published: bool = false,
     size: u32 = 0,
     extents: fat.Extents = .{},
+    /// Últimos clústeres asignados, contiguos, que aún esperan en la página DMA.
+    staged: u8 = 0,
     // Hueco en uso; [next, checked) ya se sabe libre de clústeres defectuosos.
     hole: fat.Extent = .{ .start = 0, .len = std.math.maxInt(u16) },
     next: u32 = 0,
@@ -62,12 +64,24 @@ pub const Replacement = struct {
     fn store(r: *Replacement, vol: *const fat.Volume, device: anytype, tail: *const fat.Sector) !void {
         const cluster = try r.allocate(vol, device);
         r.extents.push(cluster) catch return error.NoSpace;
-        try device.writeSector(try vol.geometry.sector(cluster), tail);
+        try device.stage(r.staged, tail);
+        r.staged += 1;
+        if (r.staged == @TypeOf(device.*).run_limit) try r.drain(vol, device);
+    }
+    /// Escribe lo que espera en la página DMA. Hay que llamarla antes de cualquier
+    /// otra petición al dispositivo, sea de quien sea.
+    pub fn drain(r: *Replacement, vol: *const fat.Volume, device: anytype) !void {
+        if (r.staged == 0) return;
+        errdefer r.failed = true;
+        const count = r.staged;
+        r.staged = 0;
+        try device.writeRun(try vol.geometry.sector(@intCast(r.next - count)), count);
     }
     /// Del hueco más grande al más pequeño: los archivos quedan casi siempre
     /// contiguos. La FAT solo se consulta para evitar clústeres defectuosos.
     fn allocate(r: *Replacement, vol: *const fat.Volume, device: anytype) !u16 {
         while (r.next == r.checked) {
+            try r.drain(vol, device);
             if (r.next == r.stop) {
                 r.hole = vol.holeAfter(r.hole) orelse return error.NoSpace;
                 r.next = r.hole.start;
@@ -91,26 +105,29 @@ pub const Replacement = struct {
             @memset(buffer[r.size % 512 ..], 0);
             try r.store(vol, device, buffer);
         }
-        try relink(g, device, buffer, &r.extents, true);
+        try r.drain(vol, device);
+        // `buffer` conserva el último sector de FAT hasta liberar la cadena vieja,
+        // que suele estar en el mismo; el directorio se edita en la página DMA.
+        var loaded: ?u32 = null;
+        try relink(g, device, buffer, &loaded, &r.extents, true);
         const lba = g.root_start + r.slot / 16;
         const index: usize = r.slot % 16;
         if (r.file == null and index == 15 and r.slot / 16 + 1 < g.root_sectors) {
             // Al consumir el fin de directorio, el siguiente sector debe serlo ya.
-            try device.readSector(lba, buffer);
-            if (buffer[15 * 32] == 0) {
-                try device.readSector(lba + 1, buffer);
-                if (buffer[0] != 0) {
-                    buffer[0] = 0;
-                    try device.writeSector(lba + 1, buffer);
+            if ((try device.view(lba, 1))[15 * 32] == 0) {
+                const following = try device.edit(lba + 1);
+                if (following[0] != 0) {
+                    following[0] = 0;
+                    try device.writeRun(lba + 1, 1);
                 }
             }
         }
         try device.flush();
 
-        try device.readSector(lba, buffer);
-        const entry = buffer[index * 32 ..][0..32];
+        const root = try device.edit(lba);
+        const entry = root[index * 32 ..][0..32];
         if (r.file == null) {
-            if (entry[0] == 0 and index < 15) buffer[(index + 1) * 32] = 0;
+            if (entry[0] == 0 and index < 15) root[(index + 1) * 32] = 0;
             @memset(entry, 0);
             entry[0..11].* = r.name;
             entry[11] = 0x20;
@@ -118,7 +135,7 @@ pub const Replacement = struct {
         put16(entry, 26, if (r.extents.count == 0) 0 else r.extents.items[0].start);
         std.mem.writeInt(u32, entry[28..32], r.size, .little);
         r.published = true;
-        try device.writeSector(lba, buffer);
+        try device.writeRun(lba, 1);
         try device.flush();
 
         var old: fat.Extents = .{};
@@ -135,30 +152,33 @@ pub const Replacement = struct {
         f.size = r.size;
         f.extents = r.extents;
         // Ya confirmado. Si esto falla, los clústeres viejos quedan sin dueño.
-        relink(g, device, buffer, &old, false) catch {};
+        relink(g, device, buffer, &loaded, &old, false) catch {};
     }
 };
 
 /// Enlaza o libera una cadena en las dos FAT. La primera copia es la que manda:
-/// las entradas con dueño son iguales en ambas desde el montaje.
-fn relink(g: fat.Geometry, device: anytype, buffer: *fat.Sector, chain: *const fat.Extents, link: bool) !void {
-    var loaded: ?u32 = null;
+/// las entradas con dueño son iguales en ambas desde el montaje. `loaded` es el
+/// sector de FAT que ya contiene `buffer`.
+fn relink(g: fat.Geometry, device: anytype, buffer: *fat.Sector, loaded: *?u32, chain: *const fat.Extents, link: bool) !void {
     const extents = chain.items[0..chain.count];
     for (extents, 0..) |e, i| {
         for (e.start..e.next()) |c| {
             const index: u32 = @intCast(c / 256);
-            if (loaded != index) {
-                if (loaded) |old| try mirror(g, device, buffer, old);
+            if (loaded.* != index) {
+                if (i != 0 or c != e.start) try mirror(g, device, buffer, loaded.*.?);
+                loaded.* = null; // no confiar en una lectura incompleta
                 try device.readSector(1 + index, buffer);
-                loaded = index;
+                loaded.* = index;
             }
             const next: u16 = if (c + 1 < e.next()) @intCast(c + 1) else if (i + 1 < extents.len) extents[i + 1].start else last_cluster;
             put16(buffer, c % 256 * 2, if (link) next else 0);
         }
     }
-    if (loaded) |old| try mirror(g, device, buffer, old);
+    if (extents.len != 0) try mirror(g, device, buffer, loaded.*.?);
 }
 fn mirror(g: fat.Geometry, device: anytype, buffer: *const fat.Sector, index: u32) !void {
-    try device.writeSector(1 + index, buffer);
-    try device.writeSector(1 + g.fat_size + index, buffer);
+    try device.stage(0, buffer);
+    try device.writeRun(1 + index, 1);
+    // Escribir no cambia la página: la segunda copia sale de los mismos bytes.
+    try device.writeRun(1 + g.fat_size + index, 1);
 }

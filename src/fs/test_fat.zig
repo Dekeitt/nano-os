@@ -110,6 +110,16 @@ const Fake = struct {
         s.note=src.*;
         s.writes+=1;
     }
+    // Este volumen no admite reemplazos: nada llega a prepararse en la página.
+    pub fn edit(_:*Fake,_:u64) !*Sector {
+        return error.AccessDenied;
+    }
+    pub fn stage(_:*Fake,_:usize,_:*const Sector) !void {
+        return error.AccessDenied;
+    }
+    pub fn writeRun(_:*Fake,_:u64,_:u32) !void {
+        return error.AccessDenied;
+    }
     pub fn flush(s:*Fake) !void {
         s.flushes+=1;
         s.forget();
