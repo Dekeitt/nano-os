@@ -1,4 +1,7 @@
-"""Balanced same-host H29-H33 compute and NanoOS-only latency campaign."""
+"""Balanced same-host H29-H33 and current-checkout campaign: compute and NanoOS-only latency.
+
+H29-H33 are fixed revisions. "current" is always the checkout that runs the
+campaign: a historical revision is never labelled as current."""
 import argparse
 import itertools
 import json
@@ -20,10 +23,12 @@ SOURCES = {
     "h32": "4dea6dc87cbbd6f4ae4a00335246f306054bac77",
     "h33": "ab746d7bc58906011045aee839bfa5ece572e1ce"
 }
-NANO = tuple(SOURCES)
+CURRENT = "current"
+NANO = (*SOURCES, CURRENT)
 COMPUTE = ("bare-mmu", *NANO, "freertos", "threadx", "zephyr")
 ROOT = Path(__file__).resolve().parent
 LIMIT = 1.5
+KINDS = ("compute", "syscall", "ipc", "scheduler")
 
 
 def orders(modes, repeats):
@@ -129,6 +134,8 @@ def main():
     p.add_argument("--root",type=Path,required=True,help="Runner temp directory with guest images")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--logs",type=Path,required=True)
+    p.add_argument("--kinds",nargs="+",choices=KINDS,default=KINDS,help="without compute no RTOS image is needed")
+    p.add_argument("--repeats",type=int,default=4,help="repetitions of the balanced design")
     a=p.parse_args()
     a.logs.mkdir(parents=True,exist_ok=True)
     shell={m:a.root/f"nano-{m}-compute/zig-out/bin/nano-shell.elf" for m in NANO}
@@ -136,14 +143,16 @@ def main():
              "threadx":a.root/"threadx.elf","zephyr":a.root/"zbuild/zephyr/zephyr.elf"}
     ipc={m:a.root/f"nano-{m}-kernel/zig-out/bin/nano-ipc.elf" for m in NANO}
     sched={m:a.root/f"nano-{m}-kernel/zig-out/bin/nano-probe.elf" for m in NANO}
-    report=dict(schema=1,sources=SOURCES,checkout=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+    checkout=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+    report=dict(schema=1,sources={**SOURCES,CURRENT:checkout},checkout=checkout,
                 host=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),
                           qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
                 limitations="TCG wall time; compute native profiles differ (Zephyr GICv3/128 MiB, others GICv2/32 MiB), privileges and IRQ policy differ. IPC, syscall and vector window are NanoOS-only; batch averages, not per-operation tails. No hardware ranking.",
                 campaigns={})
-    for kind,modes,paths,repeats in (("compute",COMPUTE,compute,2),("syscall",NANO,shell,2),("ipc",NANO,ipc,2),("scheduler",NANO,sched,2)):
+    for kind,modes,paths in (("compute",COMPUTE,compute),("syscall",NANO,shell),("ipc",NANO,ipc),("scheduler",NANO,sched)):
+        if kind not in a.kinds: continue
         by_metric={}
-        for i,order in enumerate(orders(modes,repeats),1):
+        for i,order in enumerate(orders(modes,a.repeats),1):
             reports={}
             for m in order:
                 for metric,r in measure(kind,m,paths,a.logs/f"{kind}-{i:03d}-{m}.log").items():
@@ -152,15 +161,15 @@ def main():
                 by_metric.setdefault(metric,[]).append(dict(order=list(order),reports=rows))
             print(f"NB H33 ROUND {kind} {i} {','.join(order)}",flush=True)
         for metric,rounds in by_metric.items():
-            summary=summarize(rounds,modes,repeats)
+            summary=summarize(rounds,modes,a.repeats)
             report["campaigns"][metric]=dict(rounds=rounds,**summary)
             for m,d in summary["aggregate"].items():
                 print(f"NB H33 {metric} {m} n={len(d['samples'])} median={d['median']:.6f} p95={d['p95']:.6f} p99={d['p99']:.6f} max={d['max']:.6f} boot_spread={summary['spread'][m]:.6f}")
             for m in modes:
-                if m=="h33": continue
-                ratios=[statistics.median(r["reports"]["h33"]["values"])/statistics.median(r["reports"][m]["values"]) for r in rounds]
+                if m==CURRENT: continue
+                ratios=[statistics.median(r["reports"][CURRENT]["values"])/statistics.median(r["reports"][m]["values"]) for r in rounds]
                 d=distribution(ratios)
-                print(f"NB H33 {metric} h33/{m} ratio={d['median']:.6f} p95={d['p95']:.6f} wins={sum(v<1 for v in ratios)}/{len(ratios)}")
+                print(f"NB H33 {metric} current/{m} ratio={d['median']:.6f} p95={d['p95']:.6f} wins={sum(v<1 for v in ratios)}/{len(ratios)}")
             if summary["unstable"]:
                 print(f"WARN {metric} noisy boots: {','.join(summary['unstable'])}; no stable ranking")
         a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
