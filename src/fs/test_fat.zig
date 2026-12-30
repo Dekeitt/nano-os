@@ -4,6 +4,7 @@ const fat = @import("fat16.zig");
 const vfs = @import("fat_vfs.zig");
 const t = std.testing;
 const Sector = fat.Sector;
+const dma_page = @import("dma_page.zig");
 fn w16(b: []u8, off: usize, n: u16) void {
     std.mem.writeInt(u16,b[off..][0..2],n,.little);
 }
@@ -27,10 +28,18 @@ const Fake = struct {
     fail_flush: bool = false,
     writes: usize = 0,
     flushes: usize = 0,
-    page: [run_limit]Sector = undefined,
-    held_lba: u64 = 0,
-    held: u32 = 0,
-    pub const run_limit = 7;
+    dma: [run_limit]Sector = undefined,
+    page: dma_page.State = .{},
+    const Page = dma_page.Sectors(Fake);
+    pub const run_limit = dma_page.run_limit;
+    pub const forget = Page.forget;
+    pub const view = Page.view;
+    pub const readSector = Page.readSector;
+    pub const writeSector = Page.writeSector;
+    pub const stage = Page.stage;
+    pub const flush = Page.flush;
+    pub const table = Page.table;
+    pub const store = Page.store;
     fn chain(s: *Fake, c:u16, next:u16) void {
         const offset = @as(usize,c % 256)*2;
         w16(if (c<256) &s.first else &s.first_next,offset,next);
@@ -69,11 +78,8 @@ const Fake = struct {
         s.entry(3,"EMPTY   TXT",0x20,0,0);
         @memcpy(s.note[0..16],"ORIGINAL NOTE   ");
     }
-    pub fn readSector(s:*Fake,lba:u64,dest:*Sector) !void {
-        if (lba>=s.capacity) return error.OutOfRange;
-        s.reads+=1;
-        s.forget();
-        dest.*=switch(lba) {
+    fn sector(s:*const Fake,lba:u64) Sector {
+        return switch(lba) {
             0=>s.boot,
             1=>s.first,
             2=>s.first_next,
@@ -84,45 +90,27 @@ const Fake = struct {
             76=>s.b,
             74=>s.note,
             72=>s.ro,
-            else=>[_]u8{0} ** 512,
+            else=>@splat(0),
         };
     }
-    fn forget(s:*Fake) void {
-        s.held=0;
-        @memset(std.mem.asBytes(&s.page),0xdd);
+    pub fn slot(s:*Fake,i:usize) *Sector {
+        return &s.dma[i];
     }
-    pub fn view(s:*Fake,lba:u64,sectors:u32) !*const Sector {
-        if (lba<s.held_lba or lba-s.held_lba>=s.held) {
-            if (sectors==0 or sectors>run_limit) return error.OutOfRange;
-            var fresh:[run_limit]Sector=undefined;
-            const before=s.reads;
-            for (fresh[0..sectors],0..) |*sector,i| try s.readSector(lba+i,sector);
-            s.reads=before+1; // una petición
-            s.page=fresh;
-            s.held_lba=lba;
-            s.held=sectors;
+    pub fn idle(_:*const Fake) bool {
+        return true;
+    }
+    pub fn transfer(s:*Fake,out:bool,lba:u64,first:u32,sectors:u32) !void {
+        if (!out) {
+            s.reads+=1;
+            for (s.dma[first..][0..sectors],0..) |*dest,i| dest.*=s.sector(lba+i);
+            return;
         }
-        return &s.page[@intCast(lba-s.held_lba)];
-    }
-    pub fn writeSector(s:*Fake,lba:u64,src:*const Sector) !void {
-        s.forget();
-        if (s.read_only or lba!=74) return error.AccessDenied;
-        s.note=src.*;
+        if (lba!=74 or sectors!=1) return error.AccessDenied;
+        s.note=s.dma[first];
         s.writes+=1;
     }
-    // Este volumen no admite reemplazos: nada llega a prepararse en la página.
-    pub fn edit(_:*Fake,_:u64) !*Sector {
-        return error.AccessDenied;
-    }
-    pub fn stage(_:*Fake,_:usize,_:*const Sector) !void {
-        return error.AccessDenied;
-    }
-    pub fn writeRun(_:*Fake,_:u64,_:u32) !void {
-        return error.AccessDenied;
-    }
-    pub fn flush(s:*Fake) !void {
+    pub fn barrier(s:*Fake) !void {
         s.flushes+=1;
-        s.forget();
         if (s.fail_flush) return error.FlushFailed;
     }
 };
