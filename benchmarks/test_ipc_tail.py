@@ -6,6 +6,7 @@ from instrument_kernel import instrument
 from ipc_diagnostic import prepare as prepare_ab
 from ipc_tail import COUNT, WARMUP, parse, prepare, summarize
 from ipc_phase import prepare as prepare_phase
+from ipc_irq_fast import FAST, prepare as prepare_fast
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,7 +40,8 @@ class Tail(unittest.TestCase):
         # Without it the peer's exit is measured as part of the last 64 B round trip.
         files = ("build.zig", "apps/ipc/main.zig", "src/arch/aarch64/boot.S", "src/arch/aarch64/vectors.S",
             "src/arch/aarch64/exceptions.zig", "src/ipc/runtime.zig", "src/ipc/mailbox.zig", "src/scheduler/probe.zig")
-        for change in (instrument, lambda r: prepare_ab(r, False), lambda r: prepare_phase(r, False), prepare):
+        for change in (instrument, lambda r: prepare_ab(r, False), lambda r: prepare_phase(r, False), prepare,
+                       lambda r: prepare_fast(r, False), lambda r: prepare_fast(r, True)):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 for name in files:
@@ -49,5 +51,8 @@ class Tail(unittest.TestCase):
                 text = (root/"apps/ipc/main.zig").read_text()
                 ping = text[text.index("fn nbPing(id: u64) void {"):text.index("export fn _start")]
                 self.assertTrue(ping.rstrip().endswith("nbFarewell(id);\n}"))
+
+    def test_irq_ab_follows_production(self):
+        self.assertEqual((ROOT/"src/ipc/runtime.zig").read_text().count(FAST), 1)
 
 if __name__ == "__main__": unittest.main()

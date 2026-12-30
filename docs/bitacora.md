@@ -874,4 +874,7 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   otros RTOS y placa real.
 - [CI completa](https://github.com/Dekeitt/nano-os/actions/runs/52747909653) y las cinco
   campañas de NanoBench que lanza el push, correctas.
+- El PR sí encontró un fallo: `ipc_irq_fast.py` buscaba el código cambiado en `onIrq` y no
+  compilaba. Ahora compara el camino de producción con el anterior, y una prueba exige que
+  siga igual que el kernel.
 - [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
