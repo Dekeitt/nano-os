@@ -9,8 +9,9 @@ pub const Thread = struct {
     frame: usize = 0,
     slices: u64 = 0, // veces que se seleccionó el hilo
     /// Último desplazamiento válido de un frame desde low + 16. La pila no cambia de
-    /// sitio: se comprueba una vez al crearla y no en cada tick.
-    room: usize = 0,
+    /// sitio: se comprueba una vez al crearla y no en cada tick. Con 32 bits ocupa el
+    /// relleno de `state`: el hilo mide lo mismo que sin él.
+    room: u32 = 0,
     state: State = .empty,
 
     pub fn validFrame(self: Thread, address: usize) bool {
@@ -19,9 +20,9 @@ pub const Thread = struct {
     }
 };
 
-fn spare(low: usize, high: usize) !usize {
+fn spare(low: usize, high: usize) !u32 {
     if (low % 16 != 0 or high % 16 != 0 or high <= low or high - low < frame_bytes + 16) return error.InvalidStack;
-    return high - low - frame_bytes - 16;
+    return std.math.cast(u32, high - low - frame_bytes - 16) orelse error.InvalidStack;
 }
 
 pub const Table = struct {
@@ -138,6 +139,10 @@ test "rechazo de pilas solapadas o frames inválidos y sin mutar selección" {
     try std.testing.expectEqual(State.ready, table.threads[1].state);
 }
 
+comptime {
+    std.debug.assert(@sizeOf(Thread) == 40);
+}
+
 test "límites exactos del frame y pilas mínimas" {
     const t = std.testing;
     const low = 0x4000;
@@ -149,7 +154,7 @@ test "límites exactos del frame y pilas mínimas" {
     for ([_]usize{ 0, low - 16, low, low + 8, low + 24, top + 8, top + 16, low + 0x1000, std.math.maxInt(usize) - 15 }) |bad|
         try t.expect(!thread.validFrame(bad));
     _ = try table.add(0x8000, 0x8000 + frame_bytes + 16, 0x8010); // cabe justo un frame
-    for ([_][2]usize{ .{ 0x9000, 0x9000 + frame_bytes }, .{ 0x9000, 0x9000 }, .{ 0x9000, 0x8000 }, .{ 0x9008, 0xa000 }, .{ 0x9000, 0xa008 } }) |bad|
+    for ([_][2]usize{ .{ 0x9000, 0x9000 + frame_bytes }, .{ 0x9000, 0x9000 }, .{ 0x9000, 0x8000 }, .{ 0x9008, 0xa000 }, .{ 0x9000, 0xa008 }, .{ 0x9000, 0x1_0001_0000 } }) |bad|
         try t.expectError(error.InvalidStack, Table.init(bad[0], bad[1]));
 }
 

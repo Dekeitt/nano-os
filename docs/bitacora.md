@@ -873,6 +873,12 @@ normal, y solapar el inicio de GPU y disco.
 Fallos propios corregidos: una medida local guardada entre los resultados de CI rompía
 `test_history`, y el mínimo de RAM estaba mal documentado (216 KiB; son 212).
 
+La primera subida (`f7c8868`) falló en CI por dos motivos. El margen de pila del hito 38
+añadía 128 bytes a la tabla de hilos y la imagen IPC pasaba a reservar una página más;
+ahora ocupa el relleno de `state` y la tabla mide lo que antes. Y dos comparaciones A/B
+exigían las 10 lecturas anteriores al hito 36: ahora son 8, con las mismas 6 escrituras y
+2 FLUSH. Los pasos A/B de CI no estaban en `zig build test`; se han ejecutado en local.
+
 Suite completa: 180/180 en Small y en Debug, 166 pruebas Zig y las de
 `benchmarks`. Pendiente: Multics (sin DPS8M), hardware real (aplazado por el
 propietario) y las tareas de DekeOS, que van en su repositorio.

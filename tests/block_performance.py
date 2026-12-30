@@ -52,7 +52,7 @@ def run(kernel,memory,backend,iops):
             observed=session(kernel,memory,image,phase,iops=iops,measure=True)
             data=parse(observed.pop("serial"),backend)
             assert image.read_bytes()==desired
-            assert (data["reads"],data["writes"],data["flushes"])==((10,6,2) if phase=="write" else (5,0,0))
+            assert (data["reads"],data["writes"],data["flushes"])==((8,6,2) if phase=="write" else (5,0,0))
             runs.append({"phase":phase,**data,**observed})
         return {"sessions":runs}
 
