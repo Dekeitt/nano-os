@@ -132,6 +132,10 @@ pub fn build(b: *std.Build) void {
     var low_base = base;
     low_base.boot.kernel_base = low_kernel_base;
     const low_kernel = makeKernel(b, low_base, "nano-persistent-low.elf", persistent_features);
+    // Y para muy poca memoria: 16 KiB menos a cambio de más órdenes a la GPU.
+    var tiny_features = persistent_features;
+    tiny_features.strip_rows = 11;
+    const tiny_kernel = makeKernel(b, low_base, "nano-persistent-tiny.elf", tiny_features);
     for ([_]*std.Build.Step.Compile{ apps_kernel, persistent_kernel }, 0..) |profile, mode| {
         const persistent = mode == 1;
         for ([_]struct { name: []const u8, source: []const u8, symbol: []const u8 }{
@@ -153,7 +157,7 @@ pub fn build(b: *std.Build) void {
             const assembly = embed_program.addOutputFileArg("image.S");
             embed_program.addArgs(&.{ program.symbol, "pages" });
             profile.root_module.addAssemblyFile(assembly);
-            if (persistent) low_kernel.root_module.addAssemblyFile(assembly);
+            if (persistent) for ([_]*std.Build.Step.Compile{ low_kernel, tiny_kernel }) |other| other.root_module.addAssemblyFile(assembly);
         }
     }
     const persistent_install = b.addInstallArtifact(persistent_kernel, .{});
@@ -164,6 +168,8 @@ pub fn build(b: *std.Build) void {
     b.step("persistent", "Escritorio FAT16 con imagen temporal desechable").dependOn(&persistent_run.step);
     const low_install = b.addInstallArtifact(low_kernel, .{});
     b.step("persistent-low-image", "Instalar NanoOS persistente para menos de 1 MiB de RAM").dependOn(&low_install.step);
+    const tiny_install = b.addInstallArtifact(tiny_kernel, .{});
+    b.step("persistent-tiny-image", "Instalar NanoOS persistente con franjas cortas: 200 KiB de RAM").dependOn(&tiny_install.step);
     const low_run = b.addSystemCommand(&.{ "python3", "tests/persistent_demo.py" });
     low_run.addArtifactArg(low_kernel);
     low_run.addArg("512K");
@@ -205,7 +211,7 @@ pub fn build(b: *std.Build) void {
     b.step("shell", "Arrancar la shell EL0 por consola serie").dependOn(&shell_run.step);
 
 
-    for ([_]*std.Build.Step.Compile{ kernel, probe_kernel, shell_kernel, ipc_kernel, gfx_kernel, desktop_kernel, apps_kernel, persistent_kernel, low_kernel, storage_kernel }) |image| {
+    for ([_]*std.Build.Step.Compile{ kernel, probe_kernel, shell_kernel, ipc_kernel, gfx_kernel, desktop_kernel, apps_kernel, persistent_kernel, low_kernel, tiny_kernel, storage_kernel }) |image| {
         if (mem_asm) image.root_module.addAssemblyFile(b.path("src/arch/aarch64/mem.S"));
         if (symbols) image.root_module.strip = false;
     }
@@ -231,7 +237,7 @@ pub fn build(b: *std.Build) void {
     b.step("check", "Validar el ELF AArch64 sin ejecutar QEMU").dependOn(&check.step);
 
     const unit = b.step("unit", "Pruebas nativas del DTB, PMM, MMU, heap, scheduler, protocolo EL0, syscalls, ELF y VFS");
-    for ([_][]const u8{ "src/memory/fdt.zig", "src/memory/pmm.zig", "src/memory/zero_page.zig", "src/memory/paging.zig", "src/memory/heap.zig", "src/error_name.zig", "src/scheduler/table.zig", "src/user/protocol.zig", "src/test_vfs.zig", "src/fs/names.zig", "src/user/elf.zig", "apps/shell/line.zig", "src/ipc/mailbox.zig", "src/graphics/raster.zig", "src/graphics/damage.zig", "src/drivers/clock_math.zig", "src/graphics/desktop_abi.zig", "src/graphics/frame.zig", "apps/desktop/model.zig", "src/ipc/star.zig", "apps/gui/protocol.zig", "apps/gui/editor_model.zig", "apps/gui/calc_model.zig", "src/fs/test_fat.zig", "src/fs/test_fat_large.zig", "src/fs/test_fat_replace.zig" }) |source| {
+    for ([_][]const u8{ "src/memory/fdt.zig", "src/memory/pmm.zig", "src/memory/zero_page.zig", "src/memory/paging.zig", "src/memory/heap.zig", "src/error_name.zig", "src/scheduler/table.zig", "src/user/protocol.zig", "src/test_vfs.zig", "src/fs/names.zig", "src/user/elf.zig", "apps/shell/line.zig", "src/ipc/mailbox.zig", "src/graphics/raster.zig", "src/graphics/damage.zig", "src/drivers/clock_math.zig", "src/graphics/desktop_abi.zig", "apps/desktop/model.zig", "src/ipc/star.zig", "apps/gui/protocol.zig", "apps/gui/editor_model.zig", "apps/gui/calc_model.zig", "src/fs/test_fat.zig", "src/fs/test_fat_large.zig", "src/fs/test_fat_replace.zig" }) |source| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(source),
             .target = b.graph.host,
@@ -239,6 +245,17 @@ pub fn build(b: *std.Build) void {
         }) });
         const execute = b.addRunArtifact(tests);
         unit.dependOn(&execute.step);
+    }
+    for ([_]u32{ 24, 11 }) |rows| {
+        const frame_options = b.addOptions();
+        frame_options.addOption(u32, "strip_rows", rows);
+        const tests = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("src/graphics/frame.zig"),
+            .target = b.graph.host,
+            .optimize = .Debug,
+        }) });
+        tests.root_module.addOptions("boot_options", frame_options);
+        unit.dependOn(&b.addRunArtifact(tests).step);
     }
     const test_step = b.step("test", "Validar ELF, MMU, PMM, heap, scheduler, EL0, syscalls, procesos ELF, VFS, excepciones e IRQ");
     test_step.dependOn(unit);
@@ -290,6 +307,9 @@ pub fn build(b: *std.Build) void {
         const native_options = b.addOptions();
         native_options.addOption(bool, "mem_asm", assembly);
         native.addOptions("bench_options", native_options);
+        const frame_options = b.addOptions();
+        frame_options.addOption(u32, "strip_rows", 24);
+        native.addOptions("boot_options", frame_options);
         native.addImport("editor", b.createModule(.{ .root_source_file = b.path("apps/gui/editor_model.zig") }));
         native.addAssemblyFile(b.path("src/arch/aarch64/fill.S"));
         if (assembly) native.addAssemblyFile(b.path("src/arch/aarch64/mem.S"));
@@ -319,6 +339,14 @@ pub fn build(b: *std.Build) void {
     low_smoke.addArg(if (optimize == .Debug) "768K" else "512K"); // el kernel Debug ocupa 500 KiB
     low_smoke.step.dependOn(&low_check.step);
     test_step.dependOn(&low_smoke.step);
+    const tiny_check = b.addSystemCommand(&.{ "python3", "tests/check_elf.py" });
+    tiny_check.addArtifactArg(tiny_kernel);
+    tiny_check.addArg("low");
+    const tiny_smoke = b.addSystemCommand(&.{ "python3", "tests/persistent_smoke.py" });
+    tiny_smoke.addArtifactArg(tiny_kernel);
+    tiny_smoke.addArg(if (optimize == .Debug) "768K" else "208K"); // arranca con 200; dos páginas de margen
+    tiny_smoke.step.dependOn(&tiny_check.step);
+    test_step.dependOn(&tiny_smoke.step);
     for ([_][]const u8{ "32", "64" }) |memory| {
         const persistent_smoke = b.addSystemCommand(&.{ "python3", "tests/persistent_smoke.py" });
         persistent_smoke.addArtifactArg(persistent_kernel);
@@ -402,6 +430,8 @@ const Features = struct {
     gpu_irq: bool = false,
     gpu_wait_benchmark: bool = false,
     gpu_timeout_probe: bool = false,
+    /// Filas que se pintan de una vez: 24 ocupan ocho páginas con la lista de órdenes; 11, cuatro.
+    strip_rows: u32 = 24,
 };
 const Base = struct { target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, boot: Boot };
 
