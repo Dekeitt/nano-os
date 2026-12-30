@@ -1,7 +1,7 @@
 //! Un fotograma pendiente guardado como órdenes, no como píxeles.
 //!
 //! Los lotes de dibujo se acumulan aquí y, al presentar, cada región se pinta por
-//! franjas en un búfer de 24 filas que se copia a la GPU antes de la siguiente.
+//! franjas en un búfer de 24 filas (11 en la imagen mínima) que se copia a la GPU antes de la siguiente.
 //! La imagen completa solo existe en el lado del dispositivo.
 //!
 //! Una región se abre con un rectángulo sólido que la cubre entera. Por eso toda
@@ -11,7 +11,7 @@ const abi = @import("desktop_abi.zig");
 const raster = @import("raster.zig");
 const Region = raster.Region;
 
-pub const strip_rows = 24;
+pub const strip_rows = @import("boot_options").strip_rows;
 pub const max_slots = 128;
 /// Trabajo máximo de un fotograma: se pinta sin ceder la CPU.
 pub const max_pixels = abi.width * abi.height * 4;
@@ -20,12 +20,15 @@ pub const max_regions = 2;
 pub const Memory = extern struct {
     pixels: [strip_rows * abi.width]u32,
     slots: [max_slots]abi.Command,
+    spare: [pages * 4096 - content_bytes]u8,
 };
-pub const pages = 8;
+const content_bytes = strip_rows * abi.width * 4 + max_slots * @sizeOf(abi.Command);
+pub const pages = (content_bytes + 4095) / 4096;
 /// Bytes que ve la GPU: los píxeles, no las órdenes que van detrás.
 pub const strip_bytes = @sizeOf(@FieldType(Memory, "pixels"));
 comptime {
-    if (@sizeOf(Memory) != pages * 4096) @compileError("la franja y la lista deben llenar sus páginas");
+    if (@sizeOf(Memory) != pages * 4096 or pages * 4096 - content_bytes >= abi.width * 4)
+        @compileError("la franja y la lista deben llenar sus páginas");
 }
 
 pub const Frame = struct {

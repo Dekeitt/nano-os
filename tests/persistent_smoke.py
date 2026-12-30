@@ -238,13 +238,15 @@ def session(kernel,memory,image,mode,iops=0,measure=False):
             data_requests={"write":1,"lines":1,"full":2}.get(mode)
             assert (int(end[3]),int(end[4]))==((data_requests+5,2) if data_requests else (0,0))
             if mode!="corrupt":
-                gpu=until(rb"APPS: dma_pages=9 initial=(\d+)")
+                # Franja y órdenes, más la página de colas.
+                dma_pages=5 if "tiny" in Path(kernel).name else 9
+                gpu=until(rb"APPS: dma_pages=%d initial=(\d+)" % dma_pages)
                 private=until(rb"APPS: contexts=4 private_pages=(\d+) mailbox=(\d+) free=(\d+)")
                 restored=until(rb"APPS: restored=(\d+)")
                 summary=until(rb"APPS: private_restored=(\d+) messages=(\d+) blocked=(\d+) switches=(\d+) preemptions=(\d+) denied=(\d+) bad_ptr=(\d+) faults=(\d+) files=(\d+)")
                 assert int(gpu[1])+1==int(start[1]) and int(restored[1])==int(gpu[1])
                 assert int(private[1])==9
-                assert int(private[3])+int(private[1])+9==int(gpu[1])
+                assert int(private[3])+int(private[1])+dma_pages==int(gpu[1])
                 assert int(summary[1])==int(private[3])+int(private[1])
                 # En IRQ el trabajo puede terminar antes del próximo tick; no
                 # exigir una preempción accidental. El reloj se prueba al salir.
