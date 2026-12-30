@@ -136,6 +136,8 @@ pub fn build(b: *std.Build) void {
     var tiny_features = persistent_features;
     tiny_features.strip_rows = 11;
     const tiny_kernel = makeKernel(b, low_base, "nano-persistent-tiny.elf", tiny_features);
+    // Solo para pruebas: la calculadora puede dejar de bloquearse (tests/busy_smoke.py).
+    const busy_kernel = makeKernel(b, base, "nano-persistent-busy.elf", persistent_features);
     for ([_]*std.Build.Step.Compile{ apps_kernel, persistent_kernel }, 0..) |profile, mode| {
         const persistent = mode == 1;
         for ([_]struct { name: []const u8, source: []const u8, symbol: []const u8 }{
@@ -152,12 +154,14 @@ pub fn build(b: *std.Build) void {
             app_options.addOption(bool, "idle_benchmark", persistent and input_irq and idle_benchmark);
             if (std.mem.eql(u8, program.name, "gui")) executable.root_module.addImport("damage", b.createModule(.{.root_source_file=b.path("src/graphics/damage.zig"), .target=user_target, .optimize=.ReleaseSmall}));
             executable.root_module.addOptions("gui_options", app_options);
-            const embed_program = b.addSystemCommand(&.{ "python3", "tests/embed_elf.py" });
-            embed_program.addArtifactArg(executable);
-            const assembly = embed_program.addOutputFileArg("image.S");
-            embed_program.addArgs(&.{ program.symbol, "pages" });
+            app_options.addOption(bool, "busy_probe", false);
+            const assembly = embedProgram(b, executable, program.symbol);
             profile.root_module.addAssemblyFile(assembly);
-            if (persistent) for ([_]*std.Build.Step.Compile{ low_kernel, tiny_kernel }) |other| other.root_module.addAssemblyFile(assembly);
+            if (persistent) {
+                for ([_]*std.Build.Step.Compile{ low_kernel, tiny_kernel }) |other| other.root_module.addAssemblyFile(assembly);
+                const calculator = std.mem.eql(u8, program.name, "calculator");
+                busy_kernel.root_module.addAssemblyFile(if (calculator) busyCalculator(b, user_target) else assembly);
+            }
         }
     }
     const persistent_install = b.addInstallArtifact(persistent_kernel, .{});
@@ -169,7 +173,7 @@ pub fn build(b: *std.Build) void {
     const low_install = b.addInstallArtifact(low_kernel, .{});
     b.step("persistent-low-image", "Instalar NanoOS persistente para menos de 1 MiB de RAM").dependOn(&low_install.step);
     const tiny_install = b.addInstallArtifact(tiny_kernel, .{});
-    b.step("persistent-tiny-image", "Instalar NanoOS persistente con franjas cortas: 200 KiB de RAM").dependOn(&tiny_install.step);
+    b.step("persistent-tiny-image", "Instalar NanoOS persistente con franjas cortas: 196 KiB de RAM").dependOn(&tiny_install.step);
     const low_run = b.addSystemCommand(&.{ "python3", "tests/persistent_demo.py" });
     low_run.addArtifactArg(low_kernel);
     low_run.addArg("512K");
@@ -211,7 +215,7 @@ pub fn build(b: *std.Build) void {
     b.step("shell", "Arrancar la shell EL0 por consola serie").dependOn(&shell_run.step);
 
 
-    for ([_]*std.Build.Step.Compile{ kernel, probe_kernel, shell_kernel, ipc_kernel, gfx_kernel, desktop_kernel, apps_kernel, persistent_kernel, low_kernel, tiny_kernel, storage_kernel }) |image| {
+    for ([_]*std.Build.Step.Compile{ kernel, probe_kernel, shell_kernel, ipc_kernel, gfx_kernel, desktop_kernel, apps_kernel, persistent_kernel, low_kernel, tiny_kernel, busy_kernel, storage_kernel }) |image| {
         if (mem_asm) image.root_module.addAssemblyFile(b.path("src/arch/aarch64/mem.S"));
         if (symbols) image.root_module.strip = false;
     }
@@ -237,7 +241,7 @@ pub fn build(b: *std.Build) void {
     b.step("check", "Validar el ELF AArch64 sin ejecutar QEMU").dependOn(&check.step);
 
     const unit = b.step("unit", "Pruebas nativas del DTB, PMM, MMU, heap, scheduler, protocolo EL0, syscalls, ELF y VFS");
-    for ([_][]const u8{ "src/memory/fdt.zig", "src/memory/pmm.zig", "src/memory/zero_page.zig", "src/memory/paging.zig", "src/memory/heap.zig", "src/error_name.zig", "src/scheduler/table.zig", "src/user/protocol.zig", "src/test_vfs.zig", "src/fs/names.zig", "src/user/elf.zig", "apps/shell/line.zig", "src/ipc/mailbox.zig", "src/graphics/raster.zig", "src/graphics/damage.zig", "src/drivers/clock_math.zig", "src/graphics/desktop_abi.zig", "apps/desktop/model.zig", "src/ipc/star.zig", "apps/gui/protocol.zig", "apps/gui/editor_model.zig", "apps/gui/calc_model.zig", "src/fs/test_fat.zig", "src/fs/test_fat_large.zig", "src/fs/test_fat_replace.zig" }) |source| {
+    for ([_][]const u8{ "src/memory/fdt.zig", "src/memory/pmm.zig", "src/memory/zero_page.zig", "src/memory/paging.zig", "src/memory/heap.zig", "src/error_name.zig", "src/scheduler/table.zig", "src/user/protocol.zig", "src/test_vfs.zig", "src/fs/names.zig", "src/user/elf.zig", "apps/shell/line.zig", "src/ipc/mailbox.zig", "src/graphics/raster.zig", "src/graphics/damage.zig", "src/drivers/clock_math.zig", "src/graphics/desktop_abi.zig", "apps/desktop/model.zig", "src/ipc/star.zig", "src/ipc/turns.zig", "apps/gui/protocol.zig", "apps/gui/editor_model.zig", "apps/gui/calc_model.zig", "src/fs/test_fat.zig", "src/fs/test_fat_large.zig", "src/fs/test_fat_replace.zig" }) |source| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(source),
             .target = b.graph.host,
@@ -344,9 +348,13 @@ pub fn build(b: *std.Build) void {
     tiny_check.addArg("low");
     const tiny_smoke = b.addSystemCommand(&.{ "python3", "tests/persistent_smoke.py" });
     tiny_smoke.addArtifactArg(tiny_kernel);
-    tiny_smoke.addArg(if (optimize == .Debug) "768K" else "208K"); // arranca con 200; dos páginas de margen
+    tiny_smoke.addArg(if (optimize == .Debug) "768K" else "208K"); // arranca con 196; tres páginas de margen
     tiny_smoke.step.dependOn(&tiny_check.step);
     test_step.dependOn(&tiny_smoke.step);
+    const busy_smoke = b.addSystemCommand(&.{ "python3", "tests/busy_smoke.py" });
+    busy_smoke.addArtifactArg(busy_kernel);
+    test_step.dependOn(&busy_smoke.step);
+    b.step("busy-smoke", "Una aplicación que no se bloquea no detiene a las demás").dependOn(&busy_smoke.step);
     for ([_][]const u8{ "32", "64" }) |memory| {
         const persistent_smoke = b.addSystemCommand(&.{ "python3", "tests/persistent_smoke.py" });
         persistent_smoke.addArtifactArg(persistent_kernel);
@@ -434,6 +442,24 @@ const Features = struct {
     strip_rows: u32 = 24,
 };
 const Base = struct { target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, boot: Boot };
+
+/// ELF de usuario como ensamblador que el kernel enlaza por páginas.
+fn embedProgram(b: *std.Build, program: *std.Build.Step.Compile, symbol: []const u8) std.Build.LazyPath {
+    const embed = b.addSystemCommand(&.{ "python3", "tests/embed_elf.py" });
+    embed.addArtifactArg(program);
+    const assembly = embed.addOutputFileArg("image.S");
+    embed.addArgs(&.{ symbol, "pages" });
+    return assembly;
+}
+
+fn busyCalculator(b: *std.Build, target: std.Build.ResolvedTarget) std.Build.LazyPath {
+    const program = makeProgram(b, target, "calculator-busy", "apps/gui/calculator.zig", guiLinker(b, false));
+    const options = b.addOptions();
+    options.addOption(bool, "preempt_probe", false);
+    options.addOption(bool, "busy_probe", true);
+    program.root_module.addOptions("gui_options", options);
+    return embedProgram(b, program, "nano_calculator_image");
+}
 
 /// Sustituye cada marca, que debe aparecer exactamente las veces indicadas.
 fn fillScript(b: *std.Build, template: []const u8, changes: []const struct { []const u8, []const u8, usize }) std.Build.LazyPath {

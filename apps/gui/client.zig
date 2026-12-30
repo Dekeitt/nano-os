@@ -2,6 +2,7 @@
 //! Un turno envía un mensaje y espera un aviso: una tecla o, con el valor 0, la
 //! petición del siguiente trozo de la misma ventana.
 const protocol = @import("protocol.zig");
+const options = @import("gui_options");
 pub extern fn nano_call(u64, u64, u64, u64) i64;
 var marker: u64 = 0x4e414e4f;
 pub fn exit(status: u64) noreturn {
@@ -30,6 +31,7 @@ pub fn run(id: u64, comptime Grid: type, app: anytype) noreturn {
         const sent = nano_call(8, 1, @intFromPtr(&message), size);
         if (sent == -32) exit(0);
         if (sent != size) exit(3);
+        if (options.busy_probe and message.more == 0) app.idle();
         var event: u16 = 0;
         const got = nano_call(13, 1, @intFromPtr(&event), @sizeOf(u16));
         if (got == -32) exit(0);
