@@ -871,5 +871,7 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   error: la caché de Zig mezclaba copias, y lo descubrió el control sin cambios.
 - La campaña entre versiones incluye el commit actual. Solo se han medido las partes de NanoOS.
 - Sin hacer: fallos de CTSS y MS-DOS en la campaña histórica, campaña con DekeOS, partes de
-  otros RTOS, GitHub Actions y placa real.
+  otros RTOS y placa real.
+- [CI completa](https://github.com/Dekeitt/nano-os/actions/runs/52747909653) y las cinco
+  campañas de NanoBench que lanza el push, correctas.
 - [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
