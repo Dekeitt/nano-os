@@ -90,6 +90,7 @@ def prepare(root,candidate,experiment="receive-validation"):
             }
         }
     }
+    nbFarewell(id);
 }
 
 '''+text[b:]
