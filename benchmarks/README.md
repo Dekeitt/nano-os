@@ -101,6 +101,10 @@ A metric keeps its name while its workload can change. `REVISIONS` in nanobench.
 
 `ipc/roundtrip-64` is r2 since 30-12-2026: the peer also blocks after the last batch. In r1 one sample in ten included its serial output, exit and reaping, so its P95 is not a property of the kernel. Reports published by H36 before this field existed already measured r2 but count as r1: they are left out rather than mixed.
 
+## Where a desktop save goes
+
+`save_tail.py --kernel zig-out/bin/nano-persistent.elf --output save.json` splits each save, on the unmodified image, into disk reads, writes, FLUSH, interrupt delivery, guest work and repaint, using QEMU's own timestamps. It repeats it with the image in tmpfs, a loaded host and a 100 IOPS disk. Timing runs must be the only work on the host.
+
 ## Historical dashboard
 
 Run `python3 benchmarks/history.py --output history` for offline index.html and history.json from the archived verified campaigns. Add `--live --repo Dekeitt/nano-os --branch main` with authenticated gh for the latest successful compute/kernel reports and CI statuses (three available reports per workflow by default). Reports are grouped by exact platform, system, metric and unit. The history workflow publishes an artifact on every push and can be dispatched after comparisons finish; after integration into main it also runs after completed main compute/kernel workflows. Expired artifacts are identified, not imputed. No GitHub Pages publication is assumed.
