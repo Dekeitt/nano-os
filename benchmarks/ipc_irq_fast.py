@@ -9,10 +9,12 @@ import os
 import platform
 import re
 import subprocess
+import threading
 import ipc_phase as phase
 from instrument_kernel import patch
 from kernel_campaign import run_boot,IPC_MARKER
 from ipc_smoke import validate as validate_ipc
+from performance import capture,normal_command
 
 
 FAST='    if (!audit.every_time and slots[1 - id].state != .ready) return proc.checkStack();\n'
@@ -58,6 +60,52 @@ var nb_yield_count: usize = 0;''')
     # The wire timestamp is packed, so validate its decoded value in the guest.
     patch(root,"apps/ipc/main.zig","irq <= observed, 114)","irq / 2 <= observed, 114)")
 
+
+def prepare_proof(root,corrupt):
+    """Production onIrq plus a tally of what the peer was doing at each IRQ. With
+    `corrupt`, the first fast return finds the boot stack canary overwritten."""
+    runtime="src/ipc/runtime.zig"
+    route='''    const nb_peer = @tagName(slots[1 - id].state);
+    uart.write("NB IRQ PEER "); uart.write(nb_peer);
+    uart.write(if (audit.every_time or slots[1 - id].state == .ready) " yield\\n" else " fast\\n");
+'''
+    if corrupt: route+="    if (!audit.every_time and slots[1 - id].state != .ready) proc.bootCanary().* = 0;\n"
+    patch(root,runtime,PRODUCTION,PRODUCTION.replace(FAST,route+FAST))
+    # Keep A running across ticks once B is gone and the shared page revoked.
+    anchor='        require(send(2, "closed") == -32, 54);\n'
+    patch(root,"apps/ipc/main.zig",anchor,anchor+"        waitTicks();\n")
+
+def check_proof(raw,corrupt):
+    seen=re.findall(rb"^NB IRQ PEER (\w+) (\w+)\r?$",raw,re.M)
+    if any((peer==b"ready")!=(route==b"yield") for peer,route in seen): raise ValueError("wrong IRQ route")
+    fatal=re.findall(rb"^FATAL EXCEPTION: (.*?)\r?$",raw,re.M)
+    if corrupt:
+        if fatal!=[b"ProcessBootStack"] or [r for _,r in seen].count(b"fast")!=1: raise ValueError("canary not checked at the first fast return")
+    else:
+        if fatal: raise ValueError("kernel error")
+        validate_ipc(raw)
+        if set(seen)!={(b"blocked",b"fast"),(b"retired",b"fast"),(b"ready",b"yield")}: raise ValueError("a peer state was never interrupted")
+    return {f"{p.decode()}/{r.decode()}":seen.count((p,r)) for p,r in sorted(set(seen))}
+
+def stopped(command):
+    """Serial output up to the register line that follows a fatal exception."""
+    raw=b""
+    with subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as p:
+        watchdog=threading.Timer(30,p.kill);watchdog.start()
+        try:
+            for line in p.stdout:
+                raw+=line
+                if line.startswith(b"slot=") or IPC_MARKER in line: return raw
+            raise RuntimeError("the kernel did not stop")
+        finally: watchdog.cancel();p.kill()
+
+def proof(a):
+    a.logs.mkdir(parents=True,exist_ok=True)
+    for name,corrupt in (("routes",False),("canary",True)):
+        command=normal_command(str(getattr(a,name)),32)
+        raw=stopped(command) if corrupt else capture(command,IPC_MARKER,30)[0]
+        (a.logs/f"proof-{name}.log").write_bytes(raw)
+        print("NB IRQ PROOF",name,check_proof(raw,corrupt))
 
 def parse(raw,candidate):
     paths=[tuple(map(int,m)) for m in re.findall(rb"^NB FAST PATH (\d+) (\d+) (\d+)\r?$",raw,re.M)]
@@ -107,7 +155,7 @@ def campaign(a):
             reports[v]=parse(data,v=="candidate")
         pairs.append(dict(order=order,reports=reports));print("NB FAST ROUND",i+1,",".join(order),flush=True)
     metrics=summarize(pairs)
-    report=dict(schema=1,workload="ipc-timer-phase-irq-fast-v1",commit=os.environ.get("GITHUB_SHA","local"),
+    report=dict(schema=1,workload="ipc-timer-phase-irq-fast-v2",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
         rounds=pairs,metrics=metrics,limitations="Single vCPU QEMU TCG; both use production copy paths. Candidate is the production path: it returns directly when the peer is not ready. IRQ timestamp/route is most recent observation, not hardware IRQ assertion; elapsed time includes IPC and any scheduling. No samples dropped; no claim of WCET.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
@@ -122,10 +170,15 @@ def campaign(a):
 if __name__=="__main__":
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest="action",required=True)
     t=sub.add_parser("prepare");t.add_argument("archive",type=Path);t.add_argument("--candidate",action="store_true")
+    t=sub.add_parser("prepare-proof");t.add_argument("archive",type=Path);t.add_argument("--corrupt",action="store_true")
+    t=sub.add_parser("proof")
+    for n in ("routes","canary","logs"):t.add_argument("--"+n,type=Path,required=True)
     c=sub.add_parser("campaign")
     for n in ("control","candidate","logs","output"):c.add_argument("--"+n,type=Path,required=True)
     c.add_argument("--rounds",type=int,default=8)
     a=p.parse_args()
     if a.action=="prepare":prepare(a.archive,a.candidate)
+    elif a.action=="prepare-proof":prepare_proof(a.archive,a.corrupt)
+    elif a.action=="proof":proof(a)
     elif a.rounds<4 or a.rounds%2:p.error("rounds must be even and >=4")
     else:campaign(a)

@@ -891,3 +891,22 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   y H36 no se distinguen (P95 32,7 y 33,5 µs).
 - Un primer intento del programa daba por fijas las 12 operaciones y se paró en el primer
   cruce de FAT; así se encontró.
+
+## Issue #50, segunda parte: fallos de disco, cola de IPC y campañas (30-12-2026)
+
+- Base `ea28ac2`. Sin cambios en el kernel de producción.
+- **Corrección:** la nota corta parecía más lenta que la llena porque cada arranque estrenaba
+  disco. El hito 36 lo publicó sin explicarlo.
+- **Fallos de disco:** seis errores inyectados con QEMU, en el escritorio completo con 32 MiB y
+  con 216 KiB. Las pruebas nativas nuevas detectan cuatro errores a propósito que antes
+  escapaban; los ocultaba un disco simulado que, tras fallar una vez, fallaba siempre.
+- **IPC:** medido de 1 a 64 B y con carga; prueba del retorno rápido con el otro proceso
+  bloqueado, listo y retirado.
+- Otra sesión resolvió a la vez el guardado de 38 ms y el versionado (PR #53). Se conserva lo
+  suyo y se retira el duplicado.
+- **Campañas:** RTOS completa y DekeOS con los commits que pide la issue. CTSS y MS-DOS ya
+  terminan, con el arreglo de la rama `claude/hopeful-einstein-3v5g36`.
+- Suites: 161/161 pasos y 146/146 pruebas Zig en Small y en Debug; 62 y 123 pruebas Python.
+- Sin hacer: integrar el arranque, los gráficos y el planificador de esa otra rama, que choca con
+  `main` en 15 archivos; diseño de la issue #51 y placa real.
+- [Método, resultados y límites](40-disk-faults-and-campaigns.md).

@@ -153,7 +153,7 @@ def campaign(control,candidate,output,logs,rounds,experiment="receive-validation
         pairs.append(dict(order=order,reports=reports))
         print(f"IPC A/B round {i+1}: {','.join(order)}",flush=True)
     metrics=summarize(pairs)
-    report=dict(schema=1,workload="ipc-rtt-per-message-v1",commit=os.environ.get("GITHUB_SHA","local"),
+    report=dict(schema=1,workload="ipc-rtt-per-message-v2",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),
         qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
         candidate={"receive-validation":"remove duplicate full destination validation only on nonempty receive path","send-direct":"validated copy directly into unpublished mailbox slot; publish only on success"}[experiment],experiment=experiment,rounds=pairs,metrics=metrics,

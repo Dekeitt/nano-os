@@ -9,6 +9,7 @@ import platform
 import re
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -19,6 +20,9 @@ except ImportError:
     pexpect = None  # optional, only the historical workflow needs it
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import dos_floppy
+
 EXPECTED = {"CPU": 449, "MEM": 385, "FILE": 512}
 WORK = {"CPU": {"iterations": 1000000}, "MEM": {"rounds": 127, "words": 256}, "FILE": {"verified_bytes": 512}}
 SYSTEMS = ("nano", "unix-v6", "msdos-mt-beta", "freedos", "ctss", "multics")
@@ -163,12 +167,13 @@ def unix(archive, log, rounds):
                      "simulator": "SIMH pdp11, cpu u18, RK05", "scratch_fs": "fresh RK4, 4000 blocks, mounted /tmp", "independent_boots": 1}
 
 
-def dos(image, log, rounds):
+def dos(image, log, rounds, repair=None):
     reports = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         original = tmp/"dos.img"
-        original.write_bytes(image.read_bytes())
+        source = image.read_bytes()
+        original.write_bytes(repair(source) if repair else source)
         subprocess.run(["nasm", "-f", "bin", str(HERE/"dos.asm"), "-o", str(tmp/"HIST.COM")], check=True)
         (tmp/"AUTOEXEC.BAT").write_bytes(b"ECHO OFF\r\nHIST.COM\r\n")
         for file in ("HIST.COM", "AUTOEXEC.BAT"):
@@ -192,18 +197,40 @@ def dos(image, log, rounds):
                     raise ValueError(f"DOS did not exit via benchmark marker: {job.exitstatus}")
                 reports.append({"boot_to_guest_program_ns": first-start, "dos_api_version": version, "work": work})
     return reports, {"source_image_sha256": sha256(image), "prepared_image_sha256": prepared_sha,
+                     "guest_changes": repair.__module__ if repair else None,
                      "machine": "QEMU pc, 486, 16 MiB, COM1 BIOS, floppy"}
 
 
-CTSS_PROMPT = r"(?m)^R +[0-9.]+\+[0-9.]+\s*\r?\n"
+# CTSS ends lines with LF CR: the next one starts with that CR.
+CTSS_PROMPT = r"(?m)^\r*R +[0-9.]+\+[0-9.]+\s*\r?\n"
 CTSS_PROOF = r"(?i)[0-9]+ +FILES +[0-9]+ +RECORDS"
 
 
-def command_samples(job, command, prompt, proof, rounds):
+def ctss_line(job, text, quiet=1, gap=.02):
+    """Type like a person and return when the line was sent.
+
+    s709 drops, without a trace, keys that arrive while its channel reports finished
+    output, about 0.1 s after each message: "login" became "logn".
+    """
+    time.sleep(quiet)
+    for key in text:
+        job.send(key)
+        time.sleep(gap)
+    sent = time.monotonic_ns()
+    job.send("\r")
+    return sent
+
+
+def send_line(job, text):
+    before = time.monotonic_ns()
+    job.sendline(text)
+    return before
+
+
+def command_samples(job, command, prompt, proof, rounds, send=send_line):
     reports = []
     for _ in range(rounds):
-        before = time.monotonic_ns()
-        job.sendline(command)
+        before = send(job, command)
         job.expect(proof)
         job.expect(prompt)
         reports.append({"command_roundtrip_ns": time.monotonic_ns()-before})
@@ -214,13 +241,14 @@ def ctss(log, rounds):
     # Only a local, disposable simulator; no public time-sharing service contacted.
     with spawn(["telnet", "127.0.0.1", "7094"], log) as job:
         job.expect(r"(?i)READY\.")
-        job.sendline("login sysdev")
+        ctss_line(job, "login sysdev")
         job.expect(r"(?i)password")
-        job.sendline("system")  # public default account in the local restoration kit
+        ctss_line(job, "system")  # public default account in the local restoration kit
         job.expect(r"(?i)HOME FILE DIRECTORY IS")
         job.expect(CTSS_PROMPT)
-        reports = command_samples(job, "listf", CTSS_PROMPT, CTSS_PROOF, rounds)
-        job.sendline("logout")
+        reports = command_samples(job, "listf", CTSS_PROMPT, CTSS_PROOF, rounds, ctss_line)
+        ctss_line(job, "logout")
+        job.expect("LOGGED OUT")
     return reports, {"simulator": "s709 reconstruction",
                      "command": "listf (SYSDEV directory)", "scope": "local telnet console"}
 
@@ -287,8 +315,10 @@ def main():
                 samples, config = ctss(log,args.rounds)
             elif args.system == "multics":
                 samples, config = multics(args.port,log,args.rounds)
+            elif args.system == "msdos-mt-beta":
+                samples, config = dos(args.input.resolve(),log,args.rounds,dos_floppy.repair)
             else:
-                samples, config = {"nano": nano, "unix-v6": unix, "msdos-mt-beta": dos,"freedos":dos}[args.system](
+                samples, config = {"nano": nano, "unix-v6": unix, "freedos": dos}[args.system](
                     args.input.resolve(),log,args.rounds)
         report.update(status="measured", samples=samples, config=config, metrics=summarize(samples))
     except Exception as exc:

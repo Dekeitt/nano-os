@@ -36,6 +36,11 @@ class Tail(unittest.TestCase):
         for raw in (good[:-14], good+good, good.replace(b"RTT 8 1 ", b"RTT 8 2 ", 1), good.replace(b"RTT 8 0 1000 1040", b"RTT 8 0 1000 999", 1)):
             with self.assertRaises(ValueError): parse(raw)
 
+    def test_sizes(self):
+        only = fixture().replace(b"RTT 64 ", b"RTT 32 ")
+        self.assertEqual(list(summarize([parse(only, (8, 32))])), ["8", "32"])
+        with self.assertRaises(ValueError): parse(only)
+
     def test_every_ping_blocks_after_the_last_sample(self):
         # Without it the peer's exit is measured as part of the last 64 B round trip.
         files = ("build.zig", "apps/ipc/main.zig", "src/arch/aarch64/boot.S", "src/arch/aarch64/vectors.S",

@@ -5,12 +5,15 @@ splits into guest work, late timer delivery and the preemption itself. `wall`
 uses the normal TCG counter (host noise included); `icount` advances 16 ns per
 guest instruction and repeats exactly."""
 import argparse
+import contextlib
 import json
 import os
 import platform
 import re
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests"))
@@ -24,11 +27,26 @@ from performance import capture, normal_command
 COUNT = 28  # per size and phase, first WARMUP discarded
 WARMUP = 4
 MODES = ("wall", "icount")
+SIZES = (8, 64)
+LOADS = ("none", "cpu-load", "both-loads")
 ICOUNT = "shift=4,sleep=on"
 RUNTIME = "src/ipc/runtime.zig"
 FIELDS = ("start", "end", "deadline", "irq", "resume", "observed")
 
-def prepare(root):
+@contextlib.contextmanager
+def load(kind, where):
+    procs = []
+    writer = "import os,sys\nf=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600)\nwhile True:\n os.pwrite(f,b'x'*4194304,0);os.fsync(f)"
+    codes = [writer]*(2*(kind == "both-loads"))+["while True: pass"]*(os.cpu_count()*(kind != "none"))
+    try:
+        for i, code in enumerate(codes):
+            procs.append(subprocess.Popen([sys.executable, "-c", code, str(Path(where)/f"load{i}")]))
+        if codes: time.sleep(.3)
+        yield
+    finally:
+        for p in procs: p.kill(); p.wait()
+
+def prepare(root, sizes=SIZES):
     """Adds timestamps to the tree in `root`; its IPC paths stay as they are."""
     ipc_phase.prepare(root, False)
     patch(root, RUNTIME, "var nb_last_irq: u64 = 0;", "var nb_last_irq: u64 = 0;\nvar nb_last_resume: u64 = 0;")
@@ -54,6 +72,7 @@ pub fn isActive() bool {''')
         (".irq = irq,", ".irq = irq, .back = back,"),
         ("nbNumber(r.irq);", 'nbNumber(r.irq); output(" "); nbNumber(r.back);'),
         ("for (0..24)", f"for (0..{COUNT*2})"),
+        ("[_]usize{8,64}", "[_]usize{" + ",".join(map(str, sizes)) + "}"),
         # Sweep 1..24 us before expiry: the IRQ lands on every part of the path.
         ("fn nbPhase(freq: u64, near: bool) u64 {", "fn nbPhase(freq: u64, near: bool, us: u64) u64 {"),
         ("const lead = freq / 50000;", "const lead = freq / 1000000 * us;"),
@@ -63,12 +82,12 @@ pub fn isActive() bool {''')
         text = text.replace(old, new)
     app.write_text(text)
 
-def parse(raw):
+def parse(raw, sizes=SIZES):
     freq = re.findall(rb"^NB PHASE FREQ (\d+)\r?$", raw, re.M)
     rows = [tuple(map(int, m)) for m in re.findall(rb"^NB PHASE RTT" + rb" (\d+)"*8 + rb"\r?$", raw, re.M)]
     if len(freq) != 1 or int(freq[0]) < 1000000 or len(re.findall(rb"^NB PHASE DONE\r?$", raw, re.M)) != 1:
         raise ValueError("missing frequency or completion")
-    if [r[:2] for r in rows] != [(s, i) for s in (8, 64) for i in range(COUNT*2)]:
+    if [r[:2] for r in rows] != [(s, i) for s in sizes for i in range(COUNT*2)]:
         raise ValueError("missing, duplicate or reordered sample")
     out = []
     for size, index, *stamps in rows:
@@ -86,7 +105,7 @@ def summarize(reports):
     if len(freq) != 1: raise ValueError("frequency mismatch")
     scale = 1e6/freq.pop()
     out = {}
-    for size in (8, 64):
+    for size in dict.fromkeys(r["size"] for r in reports[0]["rows"]):
         rows = [r for rep in reports for r in rep["rows"] if r["size"] == size and not r["warmup"]]
         hit = [r for r in rows if r["interrupted"]]
         total = lambda rs: [(r["end"]-r["start"])*scale for r in rs]
@@ -111,12 +130,12 @@ def campaign(a):
             for name in order:
                 cmd = normal_command(str(images[name]), 32)
                 if mode == "icount": cmd += ["-icount", ICOUNT]
-                data, _ = capture(cmd, IPC_MARKER, 60)
+                with tempfile.TemporaryDirectory() as tmp, load(a.load, tmp): data, _ = capture(cmd, IPC_MARKER, 90)
                 (a.logs/f"{i}-{mode}-{name}.log").write_bytes(data)
                 validate_ipc(data)
-                runs.append(dict(round=i, mode=mode, image=name, report=parse(data)))
+                runs.append(dict(round=i, mode=mode, image=name, report=parse(data, a.sizes)))
     result = {m: {n: summarize([r["report"] for r in runs if r["mode"] == m and r["image"] == n]) for n in names} for m in a.modes}
-    a.output.write_text(json.dumps(dict(schema=1, workload="ipc-tail-v1", rounds=a.rounds, icount=ICOUNT,
+    a.output.write_text(json.dumps(dict(schema=1, workload="ipc-tail-v1", rounds=a.rounds, load=a.load, icount=ICOUNT,
         qemu=subprocess.check_output(["qemu-system-aarch64", "--version"], text=True).splitlines()[0],
         platform=dict(machine=platform.machine(), cpus=os.cpu_count()), runs=runs, metrics=result,
         limitations="Instrumented TCG images, not production ELF; no physical time or WCET. All retained outliers kept; irq is the handler timestamp, after GIC acknowledge."),
@@ -133,10 +152,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest="action", required=True)
     t = sub.add_parser("prepare"); t.add_argument("archive", type=Path)
     c = sub.add_parser("campaign")
+    for q in (t, c): q.add_argument("--sizes", nargs="+", type=int, default=SIZES)
+    c.add_argument("--load", choices=LOADS, default="none", help="busy host during every boot")
     for name in ("control", "candidate", "logs", "output"): c.add_argument("--"+name, type=Path, required=True)
     c.add_argument("--rounds", type=int, default=6); c.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
     c.add_argument("--same", action="store_true", help="also run the control twice (A/A)")
     a = p.parse_args()
-    if a.action == "prepare": prepare(a.archive)
+    if any(not 1 <= s <= 64 for s in a.sizes) or len(set(a.sizes)) != len(a.sizes): p.error("sizes: distinct, 1..64")
+    if a.action == "prepare": prepare(a.archive, a.sizes)
     elif a.rounds < 2 or a.rounds % 2: p.error("rounds must be even")
     else: campaign(a)
