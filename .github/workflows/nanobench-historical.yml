@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       include_unvalidated:
-        description: 'Also run experimental MS-DOS beta, CTSS and Multics profiles'
+        description: 'Also run the Multics profile, not validated yet'
         type: boolean
         default: false
 permissions:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(inputs.include_unvalidated && '["nano","unix-v6","unix-v7","msdos-mt-beta","ctss","multics"]' || '["nano","unix-v6","unix-v7"]') }}
+        system: ${{ fromJSON(inputs.include_unvalidated && '["nano","unix-v6","unix-v7","msdos-mt-beta","ctss","multics"]' || '["nano","unix-v6","unix-v7","msdos-mt-beta","ctss"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:

@@ -113,10 +113,36 @@ Resultados en la [suite extendida](../extended/README.md).
 NanoOS y UNIX V6 completaron seis ejecuciones reales de la carga v2 con
 los tres checksums correctos. FreeDOS 1.4 completó la misma carga (ver campaña
 ampliada). MS-DOS multitarea beta mostró su banner 4.00 en SeaBIOS pero no
-alcanzó el programa COM; se intentó PC e ISA PC con 1/16 MiB y configuración
-mínima. No se asigna tiempo a ese invitado. CTSS requiere Docker/terminal local
-con sockets y Multics necesita una instancia preparada. Los perfiles no
-verificados permanecen invocables con `workflow_dispatch` y
-`include_unvalidated=true`; los fallos no se convierten en éxitos. Las
+alcanzó el programa COM, y CTSS se quedaba mudo tras la contraseña; los dos
+están resueltos (sección siguiente). Multics necesita una instancia preparada:
+permanece invocable con `workflow_dispatch` e `include_unvalidated=true`; los
+fallos no se convierten en éxitos. Las
 pruebas existentes del kernel y RTOS no se alteran. [Evidencia local](../verification/2026-12-29-local.json).
 
+
+## Por qué se agotaba la espera en MS-DOS y CTSS (30-12-2026)
+
+Los dos fallos se repetían siempre igual en CI (trabajos 163094820726 y 163094821076) y
+ninguno era lentitud: alargar el plazo no servía.
+
+**MS-DOS multitarea.** Su `IBMBIO.COM` no usa la BIOS para el disquete: habla con el
+controlador por su cuenta. La traza de QEMU muestra dos desacuerdos, y al acabar la espera
+DOS escribe `Internal Error 4560`:
+
+1. Reinicia el controlador y no envía `SENSE INTERRUPT`. QEMU mantiene la IRQ 6 activa, el
+   recalibrado no produce otro flanco y el invitado espera una interrupción que no llega.
+2. Pide 250 kb/s y QEMU solo sirve un disco de 360 KB a 300 kb/s: `READ DATA` termina al
+   instante con ST1=01h.
+
+[`dos_floppy.py`](dos_floppy.py) cambia 22 bytes del controlador en la copia desechable, y
+solo si encuentra los originales. Con una sola de las dos correcciones sigue fallando; con
+ambas, seis arranques de seis completan CPU, MEM y FILE. El informe lo declara en
+`guest_changes`. No se ha comprobado cómo se comporta un controlador físico.
+
+**CTSS.** El simulador s709 descarta, sin avisar, las teclas que llegan mientras entrega a
+CTSS el fin de una salida, unos 100 ms después de cada mensaje. Llegaban `logn` o `istf`, y
+la contraseña enviada de golpe se perdía en 8 de 9 arranques. El adaptador espera ahora un
+segundo de silencio y teclea con 20 ms entre teclas; el reloj de `listf` empieza en el
+retorno de carro, así que esa pausa no se cuenta. Además, el patrón del aviso `R` no
+admitía el `\r` con que CTSS empieza cada línea. En local, 9 arranques de 9 completaron el
+inicio de sesión y cuatro `listf`.
