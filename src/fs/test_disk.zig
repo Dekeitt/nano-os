@@ -1,24 +1,36 @@
-//! Volumen FAT16 completo en el heap para pruebas. Cada petición machaca la página
-//! de lectura, como la DMA real, para descubrir cualquier uso de datos viejos.
+//! Volumen FAT16 completo en el heap para pruebas, con el mismo reparto de la página
+//! DMA que el driver. Cada petición machaca los sectores que nadie dice conservar,
+//! para descubrir cualquier uso de datos viejos.
 const std = @import("std");
 const Sector = @import("fat16.zig").Sector;
+const dma_page = @import("dma_page.zig");
 const t = std.testing;
 
 pub const Disk = struct {
     sectors: []Sector,
     capacity: u64 = total,
     read_only: bool = false,
+    /// La página sigue en manos del dispositivo.
+    busy: bool = false,
     /// Peticiones de cualquier tipo.
     reads: usize = 0,
     fail_at: usize = std.math.maxInt(usize),
     failed: bool = false,
-    page: [run_limit]Sector = undefined,
-    held_lba: u64 = 0,
-    held: u32 = 0,
+    dma: [run_limit]Sector = undefined,
+    page: dma_page.State = .{},
     /// Escrituras y FLUSH (null) desde que se activó, para reconstruir cortes.
     log: std.ArrayList(?Write) = .empty,
     logging: bool = false,
-    pub const run_limit = 7;
+    const Page = dma_page.Sectors(Disk);
+    pub const run_limit = dma_page.run_limit;
+    pub const forget = Page.forget;
+    pub const view = Page.view;
+    pub const readSector = Page.readSector;
+    pub const writeSector = Page.writeSector;
+    pub const stage = Page.stage;
+    pub const flush = Page.flush;
+    pub const table = Page.table;
+    pub const store = Page.store;
     pub const total = 8192;
     pub const data_start = 69;
     pub const Write = struct { lba: usize, data: Sector };
@@ -51,8 +63,8 @@ pub const Disk = struct {
         return @truncate(name +% i *% 31 +% i / 509);
     }
     /// Archivo `name` con los clústeres dados y contenido dependiente de la posición.
-    pub fn add(d: *const Disk, slot: usize, name: u8, size: u32, chain: []const u16) void {
-        const e = d.sectors[65 + slot / 16][slot % 16 * 32 ..][0..32];
+    pub fn add(d: *const Disk, place: usize, name: u8, size: u32, chain: []const u16) void {
+        const e = d.sectors[65 + place / 16][place % 16 * 32 ..][0..32];
         @memset(e, 0);
         e[0..11].* = "?       BIN".*;
         e[0] = name;
@@ -64,41 +76,35 @@ pub const Disk = struct {
             for (&d.sectors[data_start + @as(usize, c) - 2], 0..) |*b, j| b.* = byte(name, i * 512 + j);
         }
     }
-    fn forget(d: *Disk) !void {
-        d.held = 0;
-        @memset(std.mem.asBytes(&d.page), 0xdd);
+    pub fn slot(d: *Disk, i: usize) *Sector {
+        return &d.dma[i];
+    }
+    pub fn idle(d: *const Disk) bool {
+        return !d.busy;
+    }
+    fn request(d: *Disk) !void {
         if (d.reads == d.fail_at) {
             d.failed = true;
+            @memset(std.mem.asBytes(&d.dma), 0xdd);
             return error.BlockIo;
         }
         d.reads += 1;
     }
-    pub fn readSector(d: *Disk, lba: u64, dest: *Sector) !void {
-        if (lba >= d.capacity) return error.OutOfRange;
-        try d.forget();
-        dest.* = d.sectors[@intCast(lba)];
-    }
-    pub fn view(d: *Disk, lba: u64, sectors: u32) !*const Sector {
-        if (lba < d.held_lba or lba - d.held_lba >= d.held) {
-            if (sectors == 0 or sectors > run_limit or lba >= d.capacity or sectors > d.capacity - lba) return error.OutOfRange;
-            try d.forget();
-            @memcpy(d.page[0..sectors], d.sectors[@intCast(lba)..][0..sectors]);
-            d.held_lba = lba;
-            d.held = sectors;
-        }
-        return &d.page[@intCast(lba - d.held_lba)];
-    }
-    pub fn writeSector(d: *Disk, lba: u64, src: *const Sector) !void {
-        if (lba >= d.capacity) return error.OutOfRange;
-        if (d.read_only) return error.AccessDenied;
-        const copy = src.*; // src puede estar en la página que se machaca
+    pub fn transfer(d: *Disk, out: bool, lba: u64, first: u32, sectors: u32) !void {
+        const disk = d.sectors[@intCast(lba)..][0..sectors];
+        const memory = d.dma[first..][0..sectors];
         // Una escritura que falla también pudo llegar al disco: cuenta para los cortes.
-        if (d.logging) try d.log.append(t.allocator, .{ .lba = @intCast(lba), .data = copy });
-        try d.forget();
-        d.sectors[@intCast(lba)] = copy;
+        if (out and d.logging) for (memory, 0..) |s, i| try d.log.append(t.allocator, .{ .lba = @intCast(lba + i), .data = s });
+        // Lo que nadie conserva no vale: ni lecturas viejas ni sectores sin leer.
+        if (d.page.held == 0 and d.page.waiting == 0 and first != 0) @memset(std.mem.asBytes(d.dma[0..5]), 0xdd);
+        for (d.page.tables, 5..) |lba_kept, i| if (lba_kept == ~@as(u64, 0) and !(out and i == first)) {
+            d.dma[i] = @splat(0xdd);
+        };
+        try d.request();
+        if (out) @memcpy(disk, memory) else @memcpy(memory, disk);
     }
-    pub fn flush(d: *Disk) !void {
-        try d.forget();
+    pub fn barrier(d: *Disk) !void {
+        try d.request();
         if (d.logging) try d.log.append(t.allocator, null);
     }
 };

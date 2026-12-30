@@ -35,7 +35,7 @@ pub const Replacement = struct {
         if (file) |i| return .{ .name = name, .file = file, .slot = vol.files[i].slot };
         if (vol.count == fat.max_files) return error.NoSpace;
         for (0..vol.geometry.root_sectors) |i| {
-            const root = try device.view(vol.geometry.root_start + i, 1);
+            const root = try device.table(.directory, vol.geometry.root_start + i);
             for (0..16) |j| {
                 if (root[j * 32] == 0 or root[j * 32] == 0xe5)
                     return .{ .name = name, .file = null, .slot = @intCast(i * 16 + j) };
@@ -62,7 +62,7 @@ pub const Replacement = struct {
     fn store(r: *Replacement, vol: *const fat.Volume, device: anytype, tail: *const fat.Sector) !void {
         const cluster = try r.allocate(vol, device);
         r.extents.push(cluster) catch return error.NoSpace;
-        try device.writeSector(try vol.geometry.sector(cluster), tail);
+        try device.stage(try vol.geometry.sector(cluster), tail);
     }
     /// Del hueco más grande al más pequeño: los archivos quedan casi siempre
     /// contiguos. La FAT solo se consulta para evitar clústeres defectuosos.
@@ -73,7 +73,7 @@ pub const Replacement = struct {
                 r.next = r.hole.start;
                 r.stop = r.next + r.hole.len;
             }
-            const table = try device.view(1 + r.next / 256, 1);
+            const table = try device.table(.fat, 1 + r.next / 256);
             const end = @min(r.stop, (r.next / 256 + 1) * 256);
             while (r.next < end and fat.le16(table, r.next % 256 * 2) == bad_cluster) r.next += 1;
             r.checked = r.next;
@@ -84,33 +84,32 @@ pub const Replacement = struct {
     }
 
     /// Si falla con `published` a cierto no se sabe qué versión quedó.
-    pub fn commit(r: *Replacement, vol: *fat.Volume, device: anytype, buffer: *fat.Sector) !void {
+    pub fn commit(r: *Replacement, vol: *fat.Volume, device: anytype, tail: *fat.Sector) !void {
         if (r.failed) return error.Discarded;
         const g = vol.geometry;
         if (r.size % 512 != 0) {
-            @memset(buffer[r.size % 512 ..], 0);
-            try r.store(vol, device, buffer);
+            @memset(tail[r.size % 512 ..], 0);
+            try r.store(vol, device, tail);
         }
-        try relink(g, device, buffer, &r.extents, true);
+        try relink(g, device, &r.extents, true);
         const lba = g.root_start + r.slot / 16;
         const index: usize = r.slot % 16;
         if (r.file == null and index == 15 and r.slot / 16 + 1 < g.root_sectors) {
             // Al consumir el fin de directorio, el siguiente sector debe serlo ya.
-            try device.readSector(lba, buffer);
-            if (buffer[15 * 32] == 0) {
-                try device.readSector(lba + 1, buffer);
-                if (buffer[0] != 0) {
-                    buffer[0] = 0;
-                    try device.writeSector(lba + 1, buffer);
+            if ((try device.table(.directory, lba))[15 * 32] == 0) {
+                const following = try device.table(.directory, lba + 1);
+                if (following[0] != 0) {
+                    following[0] = 0;
+                    try device.store(.directory, lba + 1);
                 }
             }
         }
         try device.flush();
 
-        try device.readSector(lba, buffer);
-        const entry = buffer[index * 32 ..][0..32];
+        const directory = try device.table(.directory, lba);
+        const entry = directory[index * 32 ..][0..32];
         if (r.file == null) {
-            if (entry[0] == 0 and index < 15) buffer[(index + 1) * 32] = 0;
+            if (entry[0] == 0 and index < 15) directory[(index + 1) * 32] = 0;
             @memset(entry, 0);
             entry[0..11].* = r.name;
             entry[11] = 0x20;
@@ -118,7 +117,7 @@ pub const Replacement = struct {
         put16(entry, 26, if (r.extents.count == 0) 0 else r.extents.items[0].start);
         std.mem.writeInt(u32, entry[28..32], r.size, .little);
         r.published = true;
-        try device.writeSector(lba, buffer);
+        try device.store(.directory, lba);
         try device.flush();
 
         var old: fat.Extents = .{};
@@ -135,30 +134,31 @@ pub const Replacement = struct {
         f.size = r.size;
         f.extents = r.extents;
         // Ya confirmado. Si esto falla, los clústeres viejos quedan sin dueño.
-        relink(g, device, buffer, &old, false) catch {};
+        relink(g, device, &old, false) catch {};
     }
 };
 
 /// Enlaza o libera una cadena en las dos FAT. La primera copia es la que manda:
 /// las entradas con dueño son iguales en ambas desde el montaje.
-fn relink(g: fat.Geometry, device: anytype, buffer: *fat.Sector, chain: *const fat.Extents, link: bool) !void {
+fn relink(g: fat.Geometry, device: anytype, chain: *const fat.Extents, link: bool) !void {
     var loaded: ?u32 = null;
+    var table: *fat.Sector = undefined;
     const extents = chain.items[0..chain.count];
     for (extents, 0..) |e, i| {
         for (e.start..e.next()) |c| {
             const index: u32 = @intCast(c / 256);
             if (loaded != index) {
-                if (loaded) |old| try mirror(g, device, buffer, old);
-                try device.readSector(1 + index, buffer);
+                if (loaded) |old| try mirror(g, device, old);
+                table = try device.table(.fat, 1 + index);
                 loaded = index;
             }
             const next: u16 = if (c + 1 < e.next()) @intCast(c + 1) else if (i + 1 < extents.len) extents[i + 1].start else last_cluster;
-            put16(buffer, c % 256 * 2, if (link) next else 0);
+            put16(table, c % 256 * 2, if (link) next else 0);
         }
     }
-    if (loaded) |old| try mirror(g, device, buffer, old);
+    if (loaded) |old| try mirror(g, device, old);
 }
-fn mirror(g: fat.Geometry, device: anytype, buffer: *const fat.Sector, index: u32) !void {
-    try device.writeSector(1 + index, buffer);
-    try device.writeSector(1 + g.fat_size + index, buffer);
+fn mirror(g: fat.Geometry, device: anytype, index: u32) !void {
+    try device.store(.fat, 1 + index);
+    try device.store(.fat, 1 + g.fat_size + index);
 }

@@ -200,7 +200,8 @@ test "un fallo en cualquier petición no pierde el archivo anterior" {
         try t.expect(try matches(&store, &saves, 2));
         if (!injected) break; // ya no quedan peticiones donde fallar
     }
-    try t.expectEqual(@as(usize, 14), failures); // peticiones de un guardado de 1500 B
+    // 1500 B sobre un archivo recién guardado: datos, dos FAT, FLUSH, directorio, FLUSH, dos FAT.
+    try t.expectEqual(@as(usize, 8), failures);
     try t.expectEqual(@as(usize, 2), uncertain); // escribir el directorio y su FLUSH
 }
 test "crear, reemplazar y qué se permite a la vez" {
@@ -256,7 +257,14 @@ test "abandonar o pasarse de tamaño no toca nada visible" {
     var table: vfs.Table = .{};
     const fd = try store.open(&table, "/a.bin", replace_flags);
     _ = try store.write(&table, fd, &([_]u8{1} ** 256 ++ [_]u8{2} ** 256 ++ [_]u8{3} ** 256));
+    _ = try store.write(&table, fd, &([_]u8{4} ** 256));
+    try t.expect(disk.page.waiting != 0);
     try t.expectEqual(@as(usize, 1), store.closeAll(&table)); // el proceso murió
+    // Lo que esperaba en la página tampoco sale más tarde.
+    const data = try t.allocator.dupe(Sector, disk.sectors[Disk.data_start..]);
+    defer t.allocator.free(data);
+    try disk.flush();
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(data), std.mem.sliceAsBytes(disk.sectors[Disk.data_start..]));
     try t.expectEqual(@as(?bool, true), try holds(&store, old));
     try t.expectError(error.NoSpace, put(&store, .{ .path = "/a.bin", .size = fat.max_file_bytes + 1, .seed = 9 }, 256));
     // Ignorar el error y cerrar tampoco publica un archivo recortado.
@@ -268,6 +276,26 @@ test "abandonar o pasarse de tamaño no toca nada visible" {
     try t.expectError(error.Discarded, store.close(&table, next));
     try t.expectEqual(@as(?bool, true), try holds(&store, old));
     try t.expectEqualSlices(u8, std.mem.sliceAsBytes(tables), std.mem.sliceAsBytes(disk.sectors[0..Disk.data_start]));
+}
+test "volver a montar lee el disco, no lo que quedó en memoria" {
+    var disk = try Disk.init();
+    defer disk.deinit();
+    disk.add(0, 'A', 1000, &.{ 7, 9 });
+    var store = Store{ .device = &disk };
+    try store.mount();
+    const first = Save{ .path = "/a.bin", .size = 700, .seed = 1 };
+    try put(&store, first, 256);
+    const before = try t.allocator.dupe(Sector, disk.sectors);
+    defer t.allocator.free(before);
+    try put(&store, .{ .path = "/b.bin", .size = 700, .seed = 2 }, 256);
+    @memcpy(disk.sectors, before); // otro volumen en su sitio
+    try store.mount();
+    const next = Save{ .path = "/c.bin", .size = 700, .seed = 3 };
+    try put(&store, next, 256);
+    try store.mount();
+    try t.expectEqual(@as(?bool, true), try holds(&store, first));
+    try t.expectEqual(@as(?bool, true), try holds(&store, next));
+    try t.expectEqual(@as(?bool, null), try holds(&store, .{ .path = "/b.bin", .size = 700, .seed = 2 }));
 }
 test "el sobrante del último sector se escribe a cero, sin restos de otros datos" {
     var disk = try Disk.init();

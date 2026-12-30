@@ -36,6 +36,7 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
         pub fn mount(s: *Self) !void {
             s.replacement = null;
             s.uncertain = true;
+            s.device.forget();
             try s.vol.mountConfigured(s.device, cached);
             s.uncertain = false;
         }
@@ -82,19 +83,24 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
                 s.vol.files[file].opens -|= 1;
                 return;
             }
-            defer s.replacement = null;
+            defer s.abandon();
             const r = &s.replacement.?;
             r.commit(&s.vol, s.device, &s.scratch) catch |err| {
                 s.uncertain = r.published;
                 return err;
             };
         }
+        /// Sin sectores en espera: los de un reemplazo descartado no se escriben.
+        fn abandon(s: *Self) void {
+            s.replacement = null;
+            s.device.page.waiting = 0;
+        }
         /// Fin del proceso: un reemplazo sin cerrar se abandona sin tocar el disco.
         pub fn closeAll(s: *Self, t: *Table) usize {
             var count: usize = 0;
             for (&t.handles) |*h| {
                 const file = h.file orelse continue;
-                if (file == replacing) s.replacement = null else s.vol.files[file].opens -|= 1;
+                if (file == replacing) s.abandon() else s.vol.files[file].opens -|= 1;
                 h.* = .{};
                 count += 1;
             }

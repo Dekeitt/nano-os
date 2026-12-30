@@ -233,9 +233,10 @@ def session(kernel,memory,image,mode,iops=0,measure=False):
             end=until(rb"PERSIST: restored=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+)")
             assert int(start[1])==int(end[1])
             assert int(start[2])==(mode=="readonly")
-            # Guardar: datos, dos FAT, directorio y liberar en las dos FAT; dos FLUSH.
-            data_sectors={"write":1,"lines":1,"full":8}.get(mode)
-            assert (int(end[3]),int(end[4]))==((data_sectors+5,2) if data_sectors else (0,0))
+            # Guardar: datos (hasta cinco sectores por petición), dos FAT, directorio y
+            # liberar en las dos FAT; dos FLUSH.
+            data_requests={"write":1,"lines":1,"full":2}.get(mode)
+            assert (int(end[3]),int(end[4]))==((data_requests+5,2) if data_requests else (0,0))
             if mode!="corrupt":
                 gpu=until(rb"APPS: dma_pages=9 initial=(\d+)")
                 private=until(rb"APPS: contexts=4 private_pages=(\d+) mailbox=(\d+) free=(\d+)")
