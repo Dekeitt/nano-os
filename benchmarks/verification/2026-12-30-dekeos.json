@@ -1,0 +1,273 @@
+{
+ "schema": 1,
+ "commits": {
+  "nanoos": "35149f71ac6a2fc540759558d7f108ffc5734edd",
+  "dekeos": "b1e0051a78cfa874591a97307b2c0a997c6b3444"
+ },
+ "rounds": 4,
+ "images": {
+  "nanoos": {
+   "nano-persistent.elf": {
+    "bytes": 86664,
+    "sha256": "00ed9ac986f6f0657b9b2e9cda16247c937f741bc62084b51133d87e304af5ad"
+   },
+   "nano-persistent-low.elf": {
+    "bytes": 86664,
+    "sha256": "096c3d6271a30e02290e38d065f3fc86f4203c448bbcb6de6b994b2c36ec7b78"
+   }
+  },
+  "dekeos": {
+   "dekeos.elf": {
+    "bytes": 22944,
+    "sha256": "a836dc83beffa4cc9bd40a36766dbb4fb10b1edcb6ad79508a3a3f688c15d654"
+   },
+   "dekeos.rom": {
+    "bytes": 16221,
+    "sha256": "b3439e114f644143ccecba8a87dc4237cb4a855a484a2e942ebc837b87f97fe4"
+   }
+  }
+ },
+ "host": {
+  "machine": "x86_64",
+  "zig": "0.15.2",
+  "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)"
+ },
+ "limits": "QEMU con TCG: los ms solo comparan los dos sistemas en esta ejecución; las instrucciones son del invitado. Las funciones de los dos escritorios no son iguales.",
+ "actions": {
+  "Arrancar": {
+   "ms": {
+    "dekeos": 5.85,
+    "nanoos": 26.7
+   },
+   "instructions": {
+    "dekeos": 31117.0,
+    "nanoos": 253294.0
+   },
+   "gpu_commands": {
+    "dekeos": 90.0,
+    "nanoos": 15.0
+   },
+   "disk_requests": {
+    "dekeos": 2.0,
+    "nanoos": 5.0
+   }
+  },
+  "Escribir una letra": {
+   "ms": {
+    "dekeos": 0.51,
+    "nanoos": 0.96
+   },
+   "instructions": {
+    "dekeos": 2923.0,
+    "nanoos": 16223.0
+   },
+   "gpu_commands": {
+    "dekeos": 4.3,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Escribir en mitad de una nota de 3,7 KB": {
+   "ms": {
+    "dekeos": 0.66,
+    "nanoos": 1.11
+   },
+   "instructions": {
+    "dekeos": 11488.0,
+    "nanoos": 39790.0
+   },
+   "gpu_commands": {
+    "dekeos": 10.0,
+    "nanoos": 3.4
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Borrar una letra": {
+   "ms": {
+    "dekeos": 0.36,
+    "nanoos": 0.99
+   },
+   "instructions": {
+    "dekeos": 3106.0,
+    "nanoos": 15470.0
+   },
+   "gpu_commands": {
+    "dekeos": 4.3,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Nueva línea": {
+   "ms": {
+    "dekeos": 0.38,
+    "nanoos": 0.98
+   },
+   "instructions": {
+    "dekeos": 4213.0,
+    "nanoos": 17933.0
+   },
+   "gpu_commands": {
+    "dekeos": 6.6,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Mover el cursor": {
+   "ms": {
+    "dekeos": 0.32,
+    "nanoos": 1.0
+   },
+   "instructions": {
+    "dekeos": 3125.0,
+    "nanoos": 16264.0
+   },
+   "gpu_commands": {
+    "dekeos": 4.0,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Desplazar el texto, líneas completas": {
+   "ms": {
+    "dekeos": 1.27,
+    "nanoos": 1.78
+   },
+   "instructions": {
+    "dekeos": 122757.0,
+    "nanoos": 217586.0
+   },
+   "gpu_commands": {
+    "dekeos": 29.0,
+    "nanoos": 8.1
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Desplazar el texto una línea": {
+   "ms": {
+    "dekeos": 1.15,
+    "nanoos": 1.7
+   },
+   "instructions": {
+    "dekeos": 29827.0,
+    "nanoos": 63556.0
+   },
+   "gpu_commands": {
+    "dekeos": 29.0,
+    "nanoos": 8.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Desplazar a pantalla completa (NanoOS, en su ventana)": {
+   "ms": {
+    "dekeos": 0.4,
+    "nanoos": 1.6
+   },
+   "instructions": {
+    "dekeos": 4661.0,
+    "nanoos": 63408.0
+   },
+   "gpu_commands": {
+    "dekeos": 10.0,
+    "nanoos": 8.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Cambiar de ventana": {
+   "ms": {
+    "dekeos": 0.39,
+    "nanoos": 0.97
+   },
+   "instructions": {
+    "dekeos": 4428.0,
+    "nanoos": 19660.0
+   },
+   "gpu_commands": {
+    "dekeos": 7.3,
+    "nanoos": 3.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Tecla en la calculadora": {
+   "ms": {
+    "dekeos": 0.35,
+    "nanoos": 0.93
+   },
+   "instructions": {
+    "dekeos": 2284.0,
+    "nanoos": 12819.0
+   },
+   "gpu_commands": {
+    "dekeos": 4.0,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 0.0,
+    "nanoos": 0.0
+   }
+  },
+  "Guardar una nota corta": {
+   "ms": {
+    "dekeos": 1.24,
+    "nanoos": 2.68
+   },
+   "instructions": {
+    "dekeos": 6623.0,
+    "nanoos": 43217.0
+   },
+   "gpu_commands": {
+    "dekeos": 8.0,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 2.0,
+    "nanoos": 6.2
+   }
+  },
+  "Guardar una nota de 3,7 KB": {
+   "ms": {
+    "dekeos": 1.4,
+    "nanoos": 3.13
+   },
+   "instructions": {
+    "dekeos": 8419.0,
+    "nanoos": 61564.0
+   },
+   "gpu_commands": {
+    "dekeos": 8.0,
+    "nanoos": 2.0
+   },
+   "disk_requests": {
+    "dekeos": 2.0,
+    "nanoos": 7.2
+   }
+  }
+ },
+ "table": "| | ms dekeOS | ms NanoOS | | instr. dekeOS | instr. NanoOS | | órdenes GPU | disco |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|\n| Arrancar | 5.85 | 26.70 | 4.6× | 31117 | 253294 | 8.1× | 90 / 15 | 2 / 5 |\n| Escribir una letra | 0.51 | 0.96 | 1.9× | 2923 | 16223 | 5.6× | 4.3 / 2 | 0 / 0 |\n| Escribir en mitad de una nota de 3,7 KB | 0.66 | 1.11 | 1.7× | 11488 | 39790 | 3.5× | 10 / 3.4 | 0 / 0 |\n| Borrar una letra | 0.36 | 0.99 | 2.7× | 3106 | 15470 | 5.0× | 4.3 / 2 | 0 / 0 |\n| Nueva línea | 0.38 | 0.98 | 2.6× | 4213 | 17933 | 4.3× | 6.6 / 2 | 0 / 0 |\n| Mover el cursor | 0.32 | 1.00 | 3.1× | 3125 | 16264 | 5.2× | 4 / 2 | 0 / 0 |\n| Desplazar el texto, líneas completas | 1.27 | 1.78 | 1.4× | 122757 | 217586 | 1.8× | 29 / 8.1 | 0 / 0 |\n| Desplazar el texto una línea | 1.15 | 1.70 | 1.5× | 29827 | 63556 | 2.1× | 29 / 8 | 0 / 0 |\n| Desplazar a pantalla completa (NanoOS, en su ventana) | 0.40 | 1.60 | 4.0× | 4661 | 63408 | 13.6× | 10 / 8 | 0 / 0 |\n| Cambiar de ventana | 0.39 | 0.97 | 2.5× | 4428 | 19660 | 4.4× | 7.3 / 3 | 0 / 0 |\n| Tecla en la calculadora | 0.35 | 0.93 | 2.7× | 2284 | 12819 | 5.6× | 4 / 2 | 0 / 0 |\n| Guardar una nota corta | 1.24 | 2.68 | 2.2× | 6623 | 43217 | 6.5× | 8 / 2 | 2 / 6.2 |\n| Guardar una nota de 3,7 KB | 1.40 | 3.13 | 2.2× | 8419 | 61564 | 7.3× | 8 / 2 | 2 / 7.2 |\n\nNanoOS con 216 KiB: arranque 25.31 ms, 242872 instrucciones\ndekeOS en reposo: 0 instrucciones por segundo\nNanoOS en reposo: -417 instrucciones por segundo\n"
+}

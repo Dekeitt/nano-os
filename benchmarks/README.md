@@ -134,6 +134,16 @@ Detalle en [docs/39-ipc-tail.md](../docs/39-ipc-tail.md).
 
 [Campaña separada](historical/README.md) con NanoOS, Research UNIX V6, MS-DOS multitarea beta, CTSS y un adaptador local para Multics. Cargas de cálculo/memoria con checksum y tiempos de consola; no comparar cifras entre arquitecturas ni con las series de regresión existentes. Los estados de invitado quedan pendientes hasta comprobar los artifacts del workflow `nanobench-historical.yml`.
 
+## Comparaciones con commits exactos
+
+- `nanobench-h33-direct.yml`: H29–H33 fijados y `current`, el commit que lanza la campaña.
+- `nanobench-dekeos.yml` y [`dekeos_campaign.py`](dekeos_campaign.py): NanoOS y DekeOS en el
+  mismo anfitrión. Exige los dos árboles sin cambios y guarda sus commits, el SHA-256 de cada
+  imagen y las versiones de Zig y QEMU. Las medianas y las instrucciones no equivalen a un
+  servicio idéntico: DekeOS no tiene procesos ni aislamiento.
+
+Los dos se lanzan a mano. [Primera ejecución local con DekeOS](verification/2026-12-30-dekeos.json).
+
 
 ## Servicios y objetivos adicionales
 

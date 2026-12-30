@@ -848,3 +848,31 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Control positivo 1 ms enmascarado: 62511 ticks verificados en cada icount. WFI/CPU-bound y control spin solo en probe: busy 4 ticks; spin 4; WFI variable, evidencia de efecto del reloj/entrega virtual. No se toca WFI de producción ni se afirma WCET. Se valida token INTID 30, cadena de CVAL y todas las fases.
 - Build 7/7, check/unit 58/58 (143/143), Python 102/102. Suite local estándar 149/159 con 9 fallos de sockets Unix QMP; alternativa local de transporte FIFO 159/159, mismos oráculos y kernel. Pendiente Actions de punta y hardware (aplazado).
 - [Método, resultados y CSV crudos](irq-gic-cntp-2026-12-30.md).
+
+## Issue #50: hoja de ruta de rendimiento (30-12-2026)
+
+Base `99cd534`. Hitos 36 a 39, medidos en QEMU 8.2.2 con TCG.
+
+- **Persistencia ([hito 36](38-fewer-disk-requests.md)).** Guardar pasa de 10 a 6
+  peticiones (nota corta) y de 17 a 7 (3,7 KB), con los dos FLUSH. Mediana −17 % y −25 %.
+- **IPC ([hito 37](39-ipc-tail.md)).** El P95 de 277 µs a 64 B era del banco: su última
+  muestra incluía el cierre del otro proceso. Corregido, 31 µs con el mismo kernel. Aparte,
+  buscar páginas una sola vez baja de 602 a 356 instrucciones por ida y vuelta.
+- **Arranque, gráficos y planificador ([hito 38](40-boot-graphics-scheduler.md)).** Imagen
+  aparte que arranca con 196 KiB; seleccionar y validar, 125→108 ticks. El tiempo de
+  arranque no cambia: lo domina la traducción de TCG.
+- **Carga concurrente ([hito 39](41-busy-application.md)).** Una aplicación que no se
+  bloquea congelaba el escritorio para siempre. Ahora las teclas se atienden en 0,9 ms.
+- **Campañas.** H29–H33 incluye el checkout actual. Nueva comparación con DekeOS por commits
+  exactos. MS-DOS multitarea y CTSS ya completan la suya; las causas, en
+  [benchmarks/historical](../benchmarks/historical/README.md).
+
+Descartado tras medir: volver de la IRQ sin coordinador, franjas de 11 filas en la imagen
+normal, y solapar el inicio de GPU y disco.
+
+Fallos propios corregidos: una medida local guardada entre los resultados de CI rompía
+`test_history`, y el mínimo de RAM estaba mal documentado (216 KiB; son 212).
+
+Suite completa: 180/180 en Small y en Debug, 166 pruebas Zig y las de
+`benchmarks`. Pendiente: Multics (sin DPS8M), hardware real (aplazado por el
+propietario) y las tareas de DekeOS, que van en su repositorio.

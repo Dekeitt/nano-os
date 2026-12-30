@@ -63,6 +63,6 @@ de tiempo real aparecen también donde no hay interrupción. No se incorpora.
 ## Límites
 
 - TCG, no hardware. Ninguna cifra es un peor caso garantizado.
-- No se ha medido la latencia de IPC con otros procesos compitiendo; el perfil solo
-  tiene dos. Que siga siendo correcto con cuatro lo comprueba la sesión de escritorio.
-- [Muestras crudas](../benchmarks/results/ipc-phase-h37-local.json).
+- Este perfil solo tiene dos procesos. La respuesta con otro compitiendo por la CPU se
+  mide en el escritorio: [hito 39](41-busy-application.md).
+- [Muestras crudas](../benchmarks/verification/2026-12-30-ipc-phase-h37.json).

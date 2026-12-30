@@ -46,7 +46,7 @@ Editor de 14 filas y 24 columnas (hito 34), con rutinas medidas en ARM64 real. [
 
 ![Captura real de QEMU con el editor ampliado](docs/capturas/hito-34-qemu.png)
 
-Menos de 1 MiB (hito 33): `zig build persistent-low` abre el escritorio con 512 KiB de RAM; desde el hito 35 el mínimo es 216 KiB. [Hito 33](docs/35-under-1mib.md), [hito 35](docs/37-user-window.md).
+Menos de 1 MiB (hito 33): `zig build persistent-low` abre el escritorio con 512 KiB de RAM; desde el hito 35 el mínimo es 212 KiB, y 196 KiB con `zig build persistent-tiny-image`. [Hito 33](docs/35-under-1mib.md), [hito 35](docs/37-user-window.md), [hito 38](docs/40-boot-graphics-scheduler.md).
 
 Escritorio ligero (hito 32): pinta por franjas y usa 288 KiB de RAM en total, frente a 556. Los escritorios arrancan en silencio; con `-append log` muestran el diagnóstico. [Hito 32](docs/34-light-kernel.md).
 
@@ -221,6 +221,7 @@ docs/                         Diseño, decisiones, hitos y bitácora
 - [Hito 36: guardar con menos peticiones](docs/38-fewer-disk-requests.md) y [ADR 0037](docs/adr/0037-dma-page-sharing.md).
 - [Hito 37: la cola de latencia de IPC](docs/39-ipc-tail.md) y [ADR 0038](docs/adr/0038-distinct-pages-at-build.md).
 - [Hito 38: arranque, gráficos y planificador](docs/40-boot-graphics-scheduler.md) y [ADR 0039](docs/adr/0039-tiny-image.md).
+- [Hito 39: una aplicación ocupada no congela el escritorio](docs/41-busy-application.md) y [ADR 0040](docs/adr/0040-input-turns.md).
 - [Hoja de ruta](docs/roadmap.md).
 - [Decisión ADR-001: AArch64, Zig y QEMU](docs/adr/0001-aarch64-zig-qemu.md).
 - [Bitácora de desarrollo](docs/bitacora.md).
