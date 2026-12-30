@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from nanobench import label, revision
 
 WORKFLOWS={
     "nanobench-compute.yml":("nanobench-compute",(("compute-regression.json","NanoOS-compute-trends-v1"),)),
@@ -29,6 +30,9 @@ def number(v):
 def identity(run,sha):
     if type(run) is not int or run<=0 or not isinstance(sha,str) or not SHA_PATTERN.fullmatch(sha):
         raise ValueError("invalid run/commit identity")
+
+# Every archived 64-byte IPC campaign up to 30-12-2026 used workload r1.
+R1_NOTE="64 B IPC here is workload r1: the last sample of each boot includes the peer exit. Not comparable with r2."
 
 def archive(path):
     d=json.loads(path.read_text())
@@ -72,9 +76,12 @@ def archive(path):
     for key in ("kernel_bytes","loader_bytes"):
         if key in d: add(key,d[key],"bytes")
     if not metrics: raise ValueError(f"unrecognized archive {path.name}")
+    limitations=d.get("limitations","")
+    if d.get("workload_revision",1)==1 and ("ipc_roundtrip_64" in d or "64B" in d.get("ipc_ab",{}) or any(g.startswith("64/") for g in d.get("ipc_phase",{}))):
+        limitations=" ".join(filter(None,(limitations,R1_NOTE)))
     artifact=d.get("artifact_id",d.get("artifact"))
     if artifact is not None and (type(artifact) is not int or artifact<=0): raise ValueError("invalid artifact")
-    return dict(run=run,sha=sha,artifact=artifact,file=path.name,metrics=metrics,limitations=d.get("limitations",""))
+    return dict(run=run,sha=sha,artifact=artifact,file=path.name,metrics=metrics,limitations=limitations)
 
 def live_report(d,run,expected):
     identity(run["id"],run["head_sha"])
@@ -86,7 +93,7 @@ def live_report(d,run,expected):
         if not isinstance(m.get("unit"),str) or not m["unit"]: raise ValueError("missing unit")
         median,p95=number(m["median"]),number(m["p95"])
         if p95<median: raise ValueError("p95 below median")
-        rows.append(dict(metric=name,unit=m["unit"],median=median,p95=p95))
+        rows.append(dict(metric=label(name,m),unit=m["unit"],median=median,p95=p95,revision=revision(m)))
     if not rows: raise ValueError("empty live report")
     return dict(run=run["id"],sha=run["head_sha"],created=run["created_at"],system=expected,
                 platform=d["platform"],metrics=rows)

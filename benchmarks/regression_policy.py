@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import statistics
 import sys
-from nanobench import distribution
+from nanobench import distribution, revision
 
 MIN_TRAIN=8
 MIN_HOLDOUT=2
@@ -39,7 +39,7 @@ def metric(m):
     for k in STATS:
         if type(m.get(k)) not in (int,float) or not math.isclose(m[k],d[k],rel_tol=1e-10,abs_tol=1e-12):
             raise ValueError("statistics do not match samples")
-    return m["unit"],m["deterministic"]
+    return m["unit"],m["deterministic"],revision(m)
 
 def policy_filename(system,platform):
     return hashlib.sha256(json.dumps([system,platform],ensure_ascii=False,separators=(",",":")).encode()).hexdigest()+".json"
@@ -77,7 +77,7 @@ def calibrate(train,holdout,profile):
                 holdout_findings+=[dict(commit=r["commit"],metric=name,stat=key,value=m[key],upper=upper)
                                    for r,m,over in zip(holdout,hs,exceeded) if over]
                 stats[key]=dict(center=center,mad=mad,upper=upper)
-        thresholds[name]=dict(unit=meta[0],deterministic=meta[1],stats=stats)
+        thresholds[name]=dict(unit=meta[0],deterministic=meta[1],revision=meta[2],stats=stats)
     return dict(schema=1,system=id0[0],platform=id0[1],profile=profile,approved=False,training_commits=[r["commit"] for r in train],
         holdout_commits=[r["commit"] for r in holdout],holdout_findings=holdout_findings,metrics=thresholds,
         method="max(training observed maximum, median + max(profile floor, 6 x 1.4826 x MAD)); holdout validates but does not fit thresholds. Observed bounds, not WCET guarantees.")
@@ -94,7 +94,7 @@ def evaluate(policy,report):
     if set(policy["metrics"])!=set(report["metrics"]): raise ValueError("metric set mismatch")
     for name,p in policy["metrics"].items():
         m=report["metrics"][name]
-        if metric(m)!=(p["unit"],p["deterministic"]): raise ValueError("incompatible metric")
+        if metric(m)!=(p["unit"],p["deterministic"],revision(p)): raise ValueError("incompatible metric")
         expected={"max"} if p["deterministic"] else set(STATS)
         if set(p["stats"])!=expected: raise ValueError("invalid policy stats")
         for stat,threshold in p["stats"].items():

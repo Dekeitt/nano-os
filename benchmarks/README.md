@@ -95,6 +95,12 @@ See systems.json for verified versus experimental integrations. NanoBench builds
 
 nanobench-ipc-ab.yml measures individual validated RTTs (8/64 B) on alternating control/candidate boots, preserving full validation in both variants. Timer ticks straddle the measurement to flag possible timer crossings; wall-clock host jitter still applies. The control/candidate variants are reconstructed only in ephemeral source archives; after the first successful experiment the production receive path uses the candidate and the control restores the original validation.
 
+## Workload revisions
+
+A metric keeps its name while its workload can change. `REVISIONS` in nanobench.py records what each one measures now, and kernel reports carry it as `revision` per metric; a report without it counts as r1. Different revisions are never compared: the baseline check prints `SKIP`, a frozen policy rejects the report or the calibration, and the dashboard shows separate series. Bump the revision when the benchmark changes, never when the kernel does.
+
+`ipc/roundtrip-64` is r2 since 30-12-2026: the peer also blocks after the last batch. In r1 one sample in ten included its serial output, exit and reaping, so its P95 is not a property of the kernel. Reports published by H36 before this field existed already measured r2 but count as r1: they are left out rather than mixed.
+
 ## Historical dashboard
 
 Run `python3 benchmarks/history.py --output history` for offline index.html and history.json from the archived verified campaigns. Add `--live --repo Dekeitt/nano-os --branch main` with authenticated gh for the latest successful compute/kernel reports and CI statuses (three available reports per workflow by default). Reports are grouped by exact platform, system, metric and unit. The history workflow publishes an artifact on every push and can be dispatched after comparisons finish; after integration into main it also runs after completed main compute/kernel workflows. Expired artifacts are identified, not imputed. No GitHub Pages publication is assumed.
