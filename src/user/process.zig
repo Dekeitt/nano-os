@@ -135,7 +135,7 @@ pub fn prepare(process: *Process, image: []const u8, budget: ?usize) !void {
     }
     try checkStack();
     try virtual.sealProcess(branch);
-    process.window.initProcess(branch);
+    try process.window.initProcess(branch);
     process.files = .{};
     process.entry = plan.entry;
     process.sp = plan.sp;
