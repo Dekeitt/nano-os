@@ -1,4 +1,4 @@
-name: NanoBench H33 vs H29-H32 and RTOS
+name: NanoBench current checkout vs H29-H33 and RTOS
 on:
   workflow_dispatch:
 permissions:
@@ -92,12 +92,12 @@ jobs:
         shell: bash
         run: |
           python3 benchmarks/baremetal/run.py "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" zephyr | tee "$RUNNER_TEMP/zephyr.json"
-      - name: Build all five pinned NanoOS versions and bare MMU
+      - name: Build the five pinned NanoOS versions, the current checkout and bare MMU
         run: |
           zig cc -target aarch64-freestanding-none -O2 -DNB_MMU -ffreestanding -fno-stack-protector -nostdlib -Wl,-T,benchmarks/baremetal/link_mmu.ld benchmarks/baremetal/start_mmu.S benchmarks/baremetal/main.c benchmarks/baremetal/work.S -o "$RUNNER_TEMP/baremetal-mmu.elf"
           zig version > "$RUNNER_TEMP/direct-source.txt"
           git rev-parse HEAD >> "$RUNNER_TEMP/direct-source.txt"
-          for entry in h29=7ad7b057bcdbf4df5d26039cd81a6e0a7fc290f6 h30=51f4f3df015a85b5f59ca5280dd56b73e3c20913 h31=f8bc8664ca03ea4d83bbdacf7c578744f59fe6f4 h32=4dea6dc87cbbd6f4ae4a00335246f306054bac77 h33=ab746d7bc58906011045aee839bfa5ece572e1ce; do
+          for entry in h29=7ad7b057bcdbf4df5d26039cd81a6e0a7fc290f6 h30=51f4f3df015a85b5f59ca5280dd56b73e3c20913 h31=f8bc8664ca03ea4d83bbdacf7c578744f59fe6f4 h32=4dea6dc87cbbd6f4ae4a00335246f306054bac77 h33=ab746d7bc58906011045aee839bfa5ece572e1ce current="$(git rev-parse HEAD)"; do
             version="${entry%%=*}"
             sha="${entry#*=}"
             echo "$version $sha" >> "$RUNNER_TEMP/direct-source.txt"
@@ -124,7 +124,7 @@ jobs:
               fi
             done
           done
-          sha256sum benchmarks/baremetal/work.S "$RUNNER_TEMP/baremetal-mmu.elf" "$RUNNER_TEMP/freertos.elf" "$RUNNER_TEMP/threadx.elf" "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" "$RUNNER_TEMP"/nano-h*-compute/zig-out/bin/nano-shell.elf "$RUNNER_TEMP"/nano-h*-kernel/zig-out/bin/nano-probe.elf "$RUNNER_TEMP"/nano-h*-kernel/zig-out/bin/nano-ipc.elf > "$RUNNER_TEMP/direct-hashes.txt"
+          sha256sum benchmarks/baremetal/work.S "$RUNNER_TEMP/baremetal-mmu.elf" "$RUNNER_TEMP/freertos.elf" "$RUNNER_TEMP/threadx.elf" "$RUNNER_TEMP/zbuild/zephyr/zephyr.elf" "$RUNNER_TEMP"/nano-*-compute/zig-out/bin/nano-shell.elf "$RUNNER_TEMP"/nano-*-kernel/zig-out/bin/nano-probe.elf "$RUNNER_TEMP"/nano-*-kernel/zig-out/bin/nano-ipc.elf > "$RUNNER_TEMP/direct-hashes.txt"
       - name: Balanced compute and NanoOS latency campaigns
         run: |
           python3 benchmarks/h33_campaign.py --root "$RUNNER_TEMP" --output "$RUNNER_TEMP/direct-rtos.json" --logs "$RUNNER_TEMP/direct-rtos-logs" | tee -a "$GITHUB_STEP_SUMMARY"

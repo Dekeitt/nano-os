@@ -1,13 +1,14 @@
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from collections import Counter
-from h33_campaign import orders, summarize, COMPUTE, NANO, report_values, kernel_report
+from h33_campaign import SOURCES, orders, summarize, COMPUTE, NANO, report_values, kernel_report
 from compute_matrix import EXPECTED
 
 class CampaignTest(unittest.TestCase):
     def test_designs(self):
-        for modes,reps,rounds in ((COMPUTE,2,36),(NANO,2,20)):
+        for modes,reps,rounds in ((COMPUTE,3,30),(NANO,4,24)):
             plan=orders(modes,reps)
             self.assertEqual(len(plan),rounds)
             for i in range(len(modes)):
@@ -15,6 +16,12 @@ class CampaignTest(unittest.TestCase):
             adjacent=Counter((a,b) for row in plan for a,b in zip(row,row[1:]))
             self.assertEqual(len(adjacent),len(modes)*(len(modes)-1))
             self.assertEqual(set(adjacent.values()),{rounds//len(modes)})
+    def test_workflow_builds_the_declared_versions(self):
+        text=(Path(__file__).resolve().parents[1]/".github/workflows/nanobench-h33-direct.yml").read_text()
+        entries=re.search(r"for entry in (.*); do",text)[1].split(" ",len(SOURCES))
+        self.assertEqual(dict(e.split("=",1) for e in entries),
+                         dict(SOURCES,current='"$(git rev-parse HEAD)"'))
+        self.assertEqual(NANO,(*SOURCES,"current"))
     def test_summary(self):
         modes=("a","b","c")
         rows=[dict(order=list(order),reports={m:dict(frequency=100,values=[100+i*10]*10) for i,m in enumerate(modes)}) for order in orders(modes,1)]
