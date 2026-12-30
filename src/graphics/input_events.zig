@@ -11,16 +11,7 @@ fn legacyWait(keyboard: *input.Input, mouse: *input.Input, prefer_mouse: *bool) 
     cpu.nano_enable_irq();
     defer cpu.nano_mask_all();
     while (true) {
-        for (0..2) |i| {
-            const is_mouse = if (i == 0) prefer_mouse.* else !prefer_mouse.*;
-            const device = if (is_mouse) mouse else keyboard;
-            if (try device.poll()) |event| {
-                prefer_mouse.* = !is_mouse;
-                if ((is_mouse and (event.kind == 0 or event.kind == 2 or (event.kind == 1 and event.code == 272))) or
-                    (!is_mouse and event.kind == 1 and event.code < 256))
-                    return (@as(u64, event.kind) << 48) | (@as(u64, event.code) << 32) | @as(u32, @bitCast(event.value));
-            }
-        }
+        if (try take(keyboard, mouse, prefer_mouse)) |event| return event;
         cpu.nano_wait_irq();
     }
 }
@@ -126,29 +117,33 @@ pub fn report() void {
     uart.write("\n");
 }
 
+/// Siguiente evento para el compositor, sin esperar; null si las dos colas están vacías.
+/// Consume también SYN de teclado y otros eventos descartados: no dejar una cola llena.
+pub fn take(keyboard: *input.Input, mouse: *input.Input, prefer_mouse: *bool) !?u64 {
+    var empty: usize = 0;
+    while (empty < 2) {
+        const is_mouse = prefer_mouse.*;
+        prefer_mouse.* = !is_mouse; // prioridad alternada
+        polls += 1;
+        const event = try (if (is_mouse) mouse else keyboard).poll() orelse {
+            empty += 1;
+            continue;
+        };
+        empty = 0;
+        if ((is_mouse and (event.kind == 0 or event.kind == 2 or (event.kind == 1 and event.code == 272))) or
+            (!is_mouse and event.kind == 1 and event.code < 256)) {
+            record(event, is_mouse);
+            return (@as(u64, event.kind) << 48) | (@as(u64, event.code) << 32) | @as(u32, @bitCast(event.value));
+        }
+    }
+    return null;
+}
+
 pub fn waitEvent(keyboard: *input.Input, mouse: *input.Input, prefer_mouse: *bool) !u64 {
     if (!options.apps_disk) return legacyWait(keyboard,mouse,prefer_mouse);
     if (!cpu.irqsMasked()) return error.InputWaitState;
     while (true) {
-        // Consumir también SYN de teclado y otros eventos descartados antes
-        // de dormir; nunca perder la oportunidad de consumir una cola llena.
-        var progress = false;
-        for (0..2) |i| {
-            const is_mouse = if (i == 0) prefer_mouse.* else !prefer_mouse.*;
-            const device = if (is_mouse) mouse else keyboard;
-            polls += 1;
-            if (try device.poll()) |event| {
-                progress = true;
-                prefer_mouse.* = !is_mouse;
-                if ((is_mouse and (event.kind == 0 or event.kind == 2 or (event.kind == 1 and event.code == 272))) or
-                    (!is_mouse and event.kind == 1 and event.code < 256)) {
-                    record(event,is_mouse);
-                    return (@as(u64,event.kind) << 48) | (@as(u64,event.code) << 32) | @as(u32,@bitCast(event.value));
-                }
-                break; // volver a empezar con prioridad alternada
-            }
-        }
-        if (progress) continue;
+        if (try take(keyboard, mouse, prefer_mouse)) |event| return event;
         const before_irq = totalIrq();
         if (options.idle_tickless) timer.suspendIdle();
         const before_waits = waits;

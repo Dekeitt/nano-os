@@ -8,6 +8,7 @@ const block = @import("../drivers/virtio_block.zig");
 const file_abi = @import("../syscall/abi.zig");
 pub const FatStore = fat_vfs.Store(block.Block);
 const star = @import("../ipc/star.zig");
+const Turns = @import("../ipc/turns.zig").Turns;
 const proc = @import("../user/process.zig");
 const elf = @import("../user/elf.zig");
 const protocol = @import("../user/protocol.zig");
@@ -38,6 +39,7 @@ extern const nano_calculator_image_end: u8;
 extern const nano_explorer_image: u8;
 extern const nano_explorer_image_end: u8;
 
+var expelled = false; // el último turno lo cortó una interrupción
 const State = enum { unused, ready, running, receive, input, present, stopped, retired, filesystem };
 const Slot = struct {
     p: proc.Process,
@@ -120,7 +122,9 @@ fn waitsFor(slot: *const Slot, source: usize) bool {
     return slot.state == .receive and slot.pending and slot.frame.gpr[0] == source + 1;
 }
 fn wake(id: usize, source: usize) void {
-    if (waitsFor(&slots[id], source)) slots[id].state = .ready;
+    if (!waitsFor(&slots[id], source)) return;
+    slots[id].state = .ready;
+    woken = id;
 }
 /// Primer proceso listo en orden circular desde `first`.
 fn nextReady(first: usize) ?usize {
@@ -130,13 +134,16 @@ fn nextReady(first: usize) ?usize {
     }
     return null;
 }
+fn justWoken() ?usize {
+    return if (woken != nobody and slots[woken].state == .ready) woken else null;
+}
 /// `id` se ha bloqueado: seguir con quien acaba de despertar o, si no, con el
 /// siguiente listo. No mueve el turno del coordinador, así que dos procesos que
 /// se relevan entre sí no retrasan a los demás más allá de cada tick.
 fn relay(id: usize, frame: *Frame) bool {
-    const wanted = if (woken != nobody and slots[woken].state == .ready) woken else nextReady(id + 1) orelse return false;
+    const wanted = justWoken() orelse nextReady(id + 1) orelse return false;
+    if (!direct.handoff(&slots[id], &slots[wanted], frame)) return false; // decide el coordinador
     woken = nobody;
-    if (!direct.handoff(&slots[id], &slots[wanted], frame)) return false;
     switches += 1;
     current().* = wanted;
     return true;
@@ -306,7 +313,14 @@ pub fn onIrq(frame: *Frame) !void {
     if (slot.state != .running or frame.slot != 9 or !protocol.userOrigin(frame.spsr) or !cpu.irqsMasked())
         return error.AppsIrq;
     preemptions += 1;
+    expelled = true;
     yieldToKernel(slot, frame, .ready);
+}
+/// Entrada nueva con un proceso en marcha: si el compositor la espera, cederle el turno.
+pub fn onInput(frame: *Frame) void {
+    if (slots[0].state != .input) return;
+    expelled = true;
+    yieldToKernel(&slots[current().*], frame, .ready);
 }
 fn image(start: *const u8, end: *const u8) []const u8 {
     const ptr: [*]const u8 = @ptrCast(start);
@@ -532,25 +546,34 @@ pub fn run(frame: *pending.Frame, gpu: *gpu_driver.Gpu, keyboard: *input.Input, 
     uart.write(" free=");
     uart.writeDecimal(physical.allocator.free_pages);
     uart.write("\n");
-    var next: usize = 0;
+    var turns = Turns{};
     var prefer_mouse = false;
     var shutdown: usize = 0;
     while (reaped < star.count) {
-        if (nextReady(next)) |first| {
-            const id = try resumeSlot(first,hardware);
-            switch (slots[id].state) {
-                .present => {
-                    slots[id].frame.gpr[0] = try present(gpu);
-                    slots[id].state = .ready;
-                },
-                .stopped => try reap(id),
-                else => {},
+        if (slots[0].state == .input) {
+            const others = nextReady(turns.next) != null;
+            const event = if (!others) try events.waitEvent(keyboard,mouse,&prefer_mouse) else if (turns.mayFavor()) try events.take(keyboard,mouse,&prefer_mouse) else null;
+            if (event) |value| {
+                slots[0].frame.gpr[0] = value;
+                slots[0].state = .ready;
+                turns.grant(0, others);
             }
-            next = (first+1)%star.count;
-        } else if (slots[0].state == .input) {
-            slots[0].frame.gpr[0] = try events.waitEvent(keyboard,mouse,&prefer_mouse);
-            slots[0].state = .ready;
-        } else return error.AppsDeadlock;
+        }
+        const first = nextReady(turns.next) orelse return error.AppsDeadlock;
+        turns.begin(first);
+        expelled = false;
+        const last = try resumeSlot(first,hardware);
+        switch (slots[last].state) {
+            .present => {
+                slots[last].frame.gpr[0] = try present(gpu);
+                slots[last].state = .ready;
+            },
+            .stopped => try reap(last),
+            else => {},
+        }
+        // Sigue quien pidió algo al kernel y ya lo tiene o, si se bloqueó, quien despertó.
+        turns.end(if (expelled) null else if (slots[last].state == .ready) last else justWoken(), star.count);
+        woken = nobody;
         if (slots[0].state == .retired) {
             shutdown += 1;
             // No depender de cooperación ilimitada tras el cierre del servidor.

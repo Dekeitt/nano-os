@@ -159,6 +159,7 @@ inline fn dispatch(frame: *Frame) !*Frame {
                 }
                 if (options.input_irq and input_events.onInterrupt(id)) {
                     gic.end(token);
+                    if (options.apps and suite.isActive()) suite.onInput(frame);
                     return frame;
                 }
                 if (id == gic.timer_intid and timer.onInterrupt()) {
