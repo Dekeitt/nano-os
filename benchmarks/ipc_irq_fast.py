@@ -107,7 +107,7 @@ def campaign(a):
             reports[v]=parse(data,v=="candidate")
         pairs.append(dict(order=order,reports=reports));print("NB FAST ROUND",i+1,",".join(order),flush=True)
     metrics=summarize(pairs)
-    report=dict(schema=1,workload="ipc-timer-phase-irq-fast-v1",commit=os.environ.get("GITHUB_SHA","local"),
+    report=dict(schema=1,workload="ipc-timer-phase-irq-fast-v2",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
         rounds=pairs,metrics=metrics,limitations="Single vCPU QEMU TCG; both use production copy paths. Candidate is the production path: it returns directly when the peer is not ready. IRQ timestamp/route is most recent observation, not hardware IRQ assertion; elapsed time includes IPC and any scheduling. No samples dropped; no claim of WCET.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

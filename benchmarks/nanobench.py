@@ -48,6 +48,12 @@ def parse(log):
                 add(f"gpu/{mode}/{mem}/{backend}/{workload}/{metric}",values,unit,unit!="ms")
     return rows
 
+def revision(metric):
+    """What the samples of a metric mean. Reports without the field are revision 1."""
+    r=metric.get("revision",1)
+    if type(r) is not int or r<1: raise ValueError("invalid metric revision")
+    return r
+
 def compare(base, current):
     if base["schema"]!=current["schema"] or base["platform"]!=current["platform"] or base["system"]!=current["system"]:
         raise ValueError("incompatible reports")
@@ -56,6 +62,10 @@ def compare(base, current):
         new=current["metrics"].get(key)
         if new is None or any(old[k]!=new[k] for k in ("unit","deterministic")):
             findings.append(("FAIL",key,"missing/incompatible"))
+            continue
+        if revision(new)!=revision(old):
+            # Not an improvement nor a regression: the benchmark itself changed.
+            findings.append(("WARN",key,f"benchmark revision {revision(old)} -> {revision(new)}: not compared"))
             continue
         if new["deterministic"]:
             if new["max"]>old["max"] or new["median"]>old["median"]:

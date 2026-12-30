@@ -21,6 +21,16 @@ class History(unittest.TestCase):
         report=coverage(rows)
         self.assertEqual([(r["commits"],r["missing"]) for r in report],[(1,9),(10,0)])
         self.assertTrue(report[1]["eligible_for_review"])
+    def test_benchmark_revisions_are_separate_series(self):
+        def record(i,**extra):
+            return dict(system="s",platform="p",run=i,sha=f"{i:040x}",created=str(i),
+                        metrics=[dict(metric="ipc",unit="us",median=i,p95=i,**extra)])
+        live=[record(1),record(2,revision=2),record(3,revision=2)]
+        self.assertEqual([r["commits"] for r in coverage(live)],[1,2])
+        page=render(dict(archives=[],live=live,statuses=[],unavailable=[]),"Dekeitt/nano-os")
+        first,second=page.split("benchmark revision ")[1:3]
+        self.assertTrue(first.startswith("1)") and second.startswith("2)"))
+        self.assertEqual((first.count("<tr><td>"),second.split("</table>")[0].count("<tr><td>")),(1,2))
     def test_escape(self):
         d=dict(archives=[dict(file="<script>",run=1,sha="a"*40,artifact=None,limitations="<img>",metrics=[dict(name="x",unit="us",value=1)])],live=[],statuses=[],unavailable=[])
         output=render(d,"Dekeitt/nano-os")

@@ -30,6 +30,9 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(d["pairwise_ratios"]["a/b"]["wins"],6)
         self.assertEqual(len(d["aggregate"]["a"]["samples"]),60)
         with self.assertRaises(ValueError): summarize(rows[:-1],modes,1)
+        rows[0]["reports"]["a"]["raw"]=dict(revision=2)
+        with self.assertRaises(ValueError): summarize(rows,modes,1)
+        del rows[0]["reports"]["a"]["raw"]
         rows[0]["reports"]["a"]["values"]=[400]*10
         self.assertEqual(summarize(rows,modes,1)["unstable"],["a"])
         rows[0]["reports"]["a"]["frequency"]=101

@@ -2,6 +2,12 @@
 import argparse
 from pathlib import Path
 
+# Meaning of the IPC samples, printed by the guest itself. Raise it whenever what
+# is timed changes: reports of different revisions are never compared.
+#   1 (not printed): the last 64 B sample also timed the exit of the peer.
+#   2: the peer blocks in receive after every sample.
+IPC_REVISION=2
+
 def patch(root,path,anchor,replacement):
     p=root/path
     old=p.read_text()
@@ -118,7 +124,7 @@ fn nbFarewell(id: u64) void {
 fn nbPing(id: u64) void {
     const freq = asm volatile ("mrs %[v], cntfrq_el0" : [v] "=r" (-> u64));
     if (id == 1) {
-        output("NB IPC FREQ "); nbNumber(freq); output("\n");
+        output("NB IPC FREQ "); nbNumber(freq); output("\nNB IPC REV @REV@\n");
     }
     var buf: [64]u8 = undefined;
     var expected: [64]u8 = undefined;
@@ -146,7 +152,7 @@ fn nbPing(id: u64) void {
     }
     nbFarewell(id);
 }
-'''+anchor)
+'''.replace('@REV@',str(IPC_REVISION))+anchor)
     patch(root,path,'        if (mode == 0) expect(&buffer, "done", 52);','''        if (mode == 0) {
             expect(&buffer, "done", 52);
             nbPing(id);

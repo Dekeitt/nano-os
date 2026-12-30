@@ -166,7 +166,7 @@ def campaign(a):
             reports[mode]=parse(data)
         pairs.append(dict(order=order,reports=reports)); print("NB PHASE ROUND",i+1,",".join(order),flush=True)
     metrics=summarize(pairs)
-    report=dict(schema=1,workload="ipc-timer-phase-v1",commit=os.environ.get("GITHUB_SHA","local"),
+    report=dict(schema=1,workload="ipc-timer-phase-v2",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
         rounds=pairs,metrics=metrics,limitations="TCG; last IPC EL0 IRQ handler timestamp only, not hardware IRQ assertion; most recent IRQ after end makes earlier IRQ attribution ambiguous. Near/far requested groups retain all samples, including late starts, with actual lead and crossing counts; no WCET or physical claim.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
