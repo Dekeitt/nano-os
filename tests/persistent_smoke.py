@@ -32,7 +32,7 @@ LINES = 14 # filas de texto del editor
 NO_KICK = ["-global","virtio-mmio.ioeventfd=off"]
 
 
-def command(kernel, memory, image, readonly=False, qmp=None, display="none", iops=0, log=True):
+def command(kernel, memory, image, readonly=False, qmp=None, display="none", iops=0, log=True, faults=None):
     image = Path(image)
     if not image.is_file() or image.is_symlink():
         raise ValueError("solo imagen regular desechable")
@@ -40,11 +40,16 @@ def command(kernel, memory, image, readonly=False, qmp=None, display="none", iop
     # «512K»: imagen baja, que necesita el DTB sin relleno.
     low=str(memory).endswith("K")
     throttle=f",iops={iops}" if iops else ""
+    source=f"file={image}"
+    if faults:
+        # Errores de disco del propio QEMU (blkdebug); {opción: valor}.
+        source=f"file.driver=blkdebug,file.image.driver=file,file.image.filename={image}"
+        source+="".join(f",file.{name}={value}" for name,value in faults.items())
     args = ["qemu-system-aarch64","-machine","virt-8.2,virtualization=off,secure=off,gic-version=2",
             "-cpu","cortex-a53","-smp","1","-m",memory if low else f"{memory}M","-nic","none",
             "-global","virtio-mmio.force-legacy=false",
             "-device","virtio-gpu-device","-device","virtio-keyboard-device","-device","virtio-mouse-device",
-            "-drive",f"if=none,id=persist,format=raw,cache=writeback,readonly={'on' if readonly else 'off'},file={image}{throttle}",
+            "-drive",f"if=none,id=persist,format=raw,cache=writeback,readonly={'on' if readonly else 'off'},{source}{throttle}",
             "-device","virtio-blk-device,drive=persist","-monitor","none","-serial","stdio","-no-reboot",
             "-kernel",str(kernel)]
     if low:

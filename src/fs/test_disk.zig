@@ -13,6 +13,10 @@ pub const Disk = struct {
     writes: usize = 0,
     fail_at: usize = std.math.maxInt(usize),
     failed: bool = false,
+    /// Falla solo esa petición. Si no, como el driver real, también las siguientes.
+    transient: bool = false,
+    /// Qué parte de la escritura que falla llegó igualmente al disco.
+    landing: enum { none, half, all } = .none,
     page: [run_limit]Sector = undefined,
     held_lba: u64 = 0,
     held: u32 = 0,
@@ -71,6 +75,7 @@ pub const Disk = struct {
         if (reading) @memset(std.mem.asBytes(&d.page), 0xdd);
         if (d.reads == d.fail_at) {
             d.failed = true;
+            if (d.transient) d.fail_at = std.math.maxInt(usize);
             return error.BlockIo;
         }
         d.reads += 1;
@@ -106,9 +111,15 @@ pub const Disk = struct {
         // cada sector cuenta por separado para los cortes.
         if (d.logging) for (d.page[0..sectors], 0..) |data, i|
             try d.log.append(t.allocator, .{ .lba = @as(usize, @intCast(lba)) + i, .data = data });
-        try d.request(false);
+        const result = d.request(false);
+        const landed = if (result) |_| sectors else |_| switch (d.landing) {
+            .none => 0,
+            .half => (sectors + 1) / 2,
+            .all => sectors,
+        };
+        @memcpy(d.sectors[@intCast(lba)..][0..landed], d.page[0..landed]);
+        try result;
         d.writes += 1;
-        @memcpy(d.sectors[@intCast(lba)..][0..sectors], d.page[0..sectors]);
     }
     pub fn writeSector(d: *Disk, lba: u64, src: *const Sector) !void {
         if (lba >= d.capacity) return error.OutOfRange;

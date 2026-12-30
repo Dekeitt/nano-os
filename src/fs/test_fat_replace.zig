@@ -81,7 +81,9 @@ fn sweep(before: []const Sector, log: []const ?Disk.Write, saves: []const Save, 
             try store.mount(); // todo corte debe montar
             // Lo confirmado no se pierde; lo pendiente está entero o no está.
             const next = @min(done + 1, saves.len);
-            if (!try matches(&store, saves, done) and !try matches(&store, saves, next)) return error.TornVolume;
+            const kept = if (try matches(&store, saves, done)) done else next;
+            if (!try matches(&store, saves, kept)) return error.TornVolume;
+            if (cuts % 8 == 0) try reuse(&disk, &store, saves, kept);
             cuts += 1;
             var i = group.len;
             while (i > 0) {
@@ -94,6 +96,20 @@ fn sweep(before: []const Sector, log: []const ?Disk.Write, saves: []const Save, 
         first = at + 1;
     }
     return cuts;
+}
+/// Tras un corte se puede seguir trabajando: guardar conserva lo demás, y otro
+/// montaje lo ve. Deja el disco como estaba.
+fn reuse(disk: *Disk, store: *Store, saves: []const Save, kept: usize) !void {
+    const before = try t.allocator.dupe(Sector, disk.sectors);
+    defer t.allocator.free(before);
+    defer @memcpy(disk.sectors, before);
+    var after: [17]Save = undefined;
+    @memcpy(after[0..kept], saves[0..kept]);
+    after[kept] = .{ .path = saves[0].path, .size = 4000, .seed = 99 };
+    try put(store, after[kept], 256);
+    var fresh = Store{ .device = disk };
+    try fresh.mount();
+    for ([_]*Store{ store, &fresh }) |s| try t.expect(try matches(s, after[0 .. kept + 1], kept + 1));
 }
 fn flushCount(disk: *const Disk) usize {
     var n: usize = 0;
@@ -202,6 +218,88 @@ test "un fallo en cualquier petición no pierde el archivo anterior" {
     }
     try t.expectEqual(@as(usize, 11), failures); // peticiones de un guardado de 1500 B
     try t.expectEqual(@as(usize, 2), uncertain); // escribir el directorio y su FLUSH
+}
+test "un fallo en cualquier petición, llegue o no al disco, con grupos, huecos, cruce de FAT y archivo nuevo" {
+    const Scene = enum { groups, holes, crossing, created };
+    const old = Save{ .path = "/a.txt", .size = 5000, .seed = 1 };
+    const other = Save{ .path = "/b.bin", .size = 700, .seed = 'B' };
+    for ([_]Scene{ .groups, .holes, .crossing, .created }) |scene| {
+        const new = Save{ .path = if (scene == .created) "/new" else old.path, .size = 9 * 512 + 13, .seed = 2 };
+        for ([_]@FieldType(Disk, "landing"){ .none, .half, .all, .none, .half, .all }, 0..) |landing, kind| {
+            const transient = kind >= 3;
+            var failures: usize = 0;
+            var unknown = [_]usize{ 0, 0 }; // tras publicar sin confirmar: quedó la vieja o la nueva
+            while (true) : (failures += 1) {
+                var disk = try Disk.init();
+                defer disk.deinit();
+                disk.add(0, 'B', 700, &.{ 3000, 3002 });
+                switch (scene) {
+                    .groups, .created => {},
+                    // Tramos de 3, 2, 3 y 2 clústeres: ningún grupo llega a siete.
+                    .holes => {
+                        for (2..Disk.total - Disk.data_start + 2) |c| if (c != 3000 and c != 3002) disk.link(@intCast(c), 0xfff7);
+                        for ([_][2]u16{ .{ 20, 10 }, .{ 40, 3 }, .{ 50, 2 }, .{ 60, 3 }, .{ 70, 2 } }) |h| for (h[0]..h[0] + h[1]) |c| disk.link(@intCast(c), 0);
+                    },
+                    // El hueco mayor empieza en 3003: el guardado nuevo cae a ambos lados de 3072.
+                    .crossing => for (3003..3059) |c| disk.link(@intCast(c), 0xfff7),
+                }
+                // El archivo nuevo ocupa el fin de directorio de un sector con basura detrás.
+                if (scene == .created) {
+                    fillRoot(&disk, 14, true);
+                    disk.add(0, 'B', 700, &.{ 3000, 3002 });
+                }
+                var store = Store{ .device = &disk };
+                try store.mount();
+                try put(&store, old, 256);
+                disk.landing = landing;
+                disk.transient = transient;
+                disk.logging = true;
+                disk.fail_at = disk.reads + failures;
+                const result = put(&store, new, 256);
+                const injected = disk.failed;
+                disk.fail_at = std.math.maxInt(usize);
+                const placed = store.vol.files[try store.vol.find(if (result) |_| new.path else |_| other.path)].extents;
+                const versions = [_]Save{ other, old, new };
+                const uncertain = store.uncertain;
+                const confirmed = flushCount(&disk);
+                if (uncertain) try store.mount();
+                const saved = try holds(&store, new) == @as(?bool, true);
+                if (result) |_| try t.expect(saved and !uncertain and confirmed == 2) else |err| {
+                    // write o close avisan siempre: nadie cree guardado lo que no lo está.
+                    try t.expectEqual(error.BlockIo, err);
+                    if (uncertain) unknown[@intFromBool(saved)] += 1 else try t.expect(!saved);
+                }
+                // Lo que se ve en memoria es lo que verá otro arranque.
+                var fresh = Store{ .device = &disk };
+                try fresh.mount();
+                for ([_]*Store{ &store, &fresh }) |s| try t.expect(try matches(s, &versions, if (saved) 3 else 2));
+                // Seguir usando el volumen no arrastra nada del fallo.
+                try put(&store, new, 256);
+                try fresh.mount();
+                try t.expect(try matches(&fresh, &versions, 3));
+                if (injected) continue;
+                // Sin fallo, el primer guardado de `new` está donde la escena pretende.
+                const runs = placed.items[0..placed.count];
+                switch (scene) {
+                    .groups, .created => try t.expect(runs.len == 1 and runs[0].start / 256 == (runs[0].next() - 1) / 256),
+                    .holes => {
+                        try t.expectEqual(@as(usize, 4), runs.len);
+                        for (runs) |run| try t.expect(run.len < 7);
+                    },
+                    .crossing => try t.expect(runs.len == 1 and runs[0].start == 3069 and runs[0].next() == 3079),
+                }
+                break;
+            }
+            // Publicar y su FLUSH son los dos únicos fallos ambiguos.
+            try t.expectEqual(@as([2]usize, if (landing == .none) .{ 1, 1 } else .{ 0, 2 }), unknown);
+            try t.expectEqual(@as(usize, switch (scene) {
+                .groups => 12,
+                .holes => 38, // antes de los tramos cortos recorre la FAT del hueco defectuoso
+                .crossing => 17,
+                .created => 14, // busca entrada y limpia el fin de directorio; no libera nada
+            }), failures);
+        }
+    }
 }
 test "peticiones de un guardado: datos agrupados y cada sector de FAT leído una vez" {
     // Lecturas: buscar sitio, enlazar y directorio. Escrituras: los datos de siete

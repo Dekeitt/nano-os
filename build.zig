@@ -325,6 +325,11 @@ pub fn build(b: *std.Build) void {
         persistent_smoke.addArg(memory);
         persistent_smoke.step.dependOn(&persistent_check.step);
         test_step.dependOn(&persistent_smoke.step);
+        const persistent_fault = b.addSystemCommand(&.{ "python3", "tests/persistent_fault.py" });
+        persistent_fault.addArtifactArg(persistent_kernel);
+        persistent_fault.addArg(memory);
+        persistent_fault.step.dependOn(&persistent_check.step);
+        test_step.dependOn(&persistent_fault.step);
         const storage_smoke = b.addSystemCommand(&.{ "python3", "tests/storage_smoke.py" });
         storage_smoke.addArtifactArg(storage_kernel);
         storage_smoke.addArg(memory);
