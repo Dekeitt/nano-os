@@ -13,6 +13,7 @@ from kernel_campaign import run_boot, IPC_MARKER
 from ipc_smoke import validate as validate_ipc
 from nanobench import distribution
 
+SIZES=(8,16,32,64)
 COUNT=24
 WARMUP=4
 PING=r'''fn nbRead(key: u64) u64 {
@@ -48,11 +49,13 @@ fn nbPing(id: u64) void {
     var expected: [64]u8 = undefined;
     const Reading = struct { start: u64, end: u64, deadline: u64, irq: u64, observed: u64 };
     var samples: [24]Reading = undefined;
-    for ([_]usize{8,64}) |size| {
-        for (0..24) |index| {
+    for ([_]usize{8,16,32,64}) |size| {
+        // Closing round 24 is discarded: after its last reply the peer prints and
+        // exits, and the kernel reaps it before this process runs again.
+        for (0..25) |index| {
             for (expected[0..size], 0..) |*b, j| b.* = @intCast(index + j);
             if (id == 1) {
-                const deadline = nbPhase(freq, index % 2 == 1);
+                const deadline = if (index < samples.len) nbPhase(freq, index % 2 == 1) else nbRead(0);
                 const start = nbCounter();
                 require(send(2, expected[0..size]) == @as(i64, @intCast(size)), 101);
                 require(receive(buf[0..size], true) == @as(i64, @intCast(size)), 102);
@@ -61,7 +64,7 @@ fn nbPing(id: u64) void {
                 const irq = nbRead(1);
                 const observed = nbCounter();
                 require(end > start and observed >= end and irq <= observed, 114);
-                samples[index] = .{ .start = start, .end = end, .deadline = deadline, .irq = irq, .observed = observed };
+                if (index < samples.len) samples[index] = .{ .start = start, .end = end, .deadline = deadline, .irq = irq, .observed = observed };
             } else {
                 require(receive(buf[0..size], true) == @as(i64, @intCast(size)), 104);
                 require(std.mem.eql(u8, buf[0..size], expected[0..size]), 105);
@@ -109,7 +112,7 @@ def parse(raw):
     rows=[tuple(map(int,m)) for m in re.findall(rb"^NB PHASE RTT (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)\r?$",raw,re.M)]
     if len(fs)!=1 or int(fs[0])<50000 or len(re.findall(rb"^NB PHASE DONE\r?$",raw,re.M))!=1:
         raise ValueError("missing phase completion or counter frequency")
-    if [(size,i) for size,i,*_ in rows]!=[(size,i) for size in (8,64) for i in range(COUNT)]:
+    if [(size,i) for size,i,*_ in rows]!=[(size,i) for size in SIZES for i in range(COUNT)]:
         raise ValueError("missing, duplicate or reordered phase sample")
     f=int(fs[0]); out=[]; previous=0
     for size,i,start,end,deadline,irq,observed in rows:
@@ -136,7 +139,7 @@ def summarize(pairs):
     def select(report,size,requested):
         return [r for r in report["rows"] if not r["warmup"] and r["size"]==size and r["requested"]==requested]
     result={}
-    for size in (8,64):
+    for size in SIZES:
         for phase in ("far","near"):
             modes={}
             for mode in ("control","candidate"):
@@ -165,7 +168,7 @@ def campaign(a):
             reports[mode]=parse(data)
         pairs.append(dict(order=order,reports=reports)); print("NB PHASE ROUND",i+1,",".join(order),flush=True)
     metrics=summarize(pairs)
-    report=dict(schema=1,workload="ipc-timer-phase-v1",commit=os.environ.get("GITHUB_SHA","local"),
+    report=dict(schema=1,workload="ipc-timer-phase-v2",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
         rounds=pairs,metrics=metrics,limitations="TCG; last IPC EL0 IRQ handler timestamp only, not hardware IRQ assertion; most recent IRQ after end makes earlier IRQ attribution ambiguous. Near/far requested groups retain all samples, including late starts, with actual lead and crossing counts; no WCET or physical claim.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

@@ -116,7 +116,9 @@ fn nbPing(id: u64) void {
     var buf: [64]u8 = undefined;
     var expected: [64]u8 = undefined;
     for ([_]usize{8,64}) |size| {
-        for (0..11) |batch| {
+        // Closing round 11 is not reported: once its last reply is sent the peer
+        // goes on to print and exit, and that work must not land in a sample.
+        for (0..12) |batch| {
             const start = nbCounter();
             for (0..4) |round| {
                 for (expected[0..size], 0..) |*b, j| b.* = @intCast(batch * 4 + round + j);
@@ -131,7 +133,7 @@ fn nbPing(id: u64) void {
                 }
             }
             const elapsed = nbCounter() - start;
-            if (id == 1) {
+            if (id == 1 and batch < 11) {
                 output("NB IPC "); nbNumber(size); output(" "); nbNumber(batch); output(" ");
                 nbNumber(elapsed); output(" 4\n");
             }

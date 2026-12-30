@@ -64,7 +64,8 @@ def prepare(root,candidate,experiment="receive-validation"):
     const Reading = struct { elapsed: u64, before: u64, after: u64 };
     var samples: [44]Reading = undefined;
     for ([_]usize{8,64}) |size| {
-        for (0..44) |index| {
+        // Closing round 44 is discarded: after its last reply the peer prints and exits.
+        for (0..45) |index| {
             for (expected[0..size], 0..) |*b, j| b.* = @intCast(index + j);
             if (id == 1) {
                 const before = nano_call(0, 1, 0, 0);
@@ -75,7 +76,7 @@ def prepare(root,candidate,experiment="receive-validation"):
                 const elapsed = nbCounter() - start;
                 const after = nano_call(0, 1, 0, 0);
                 require(before >= 0 and after >= before and elapsed > 0, 107);
-                samples[index] = .{ .elapsed = elapsed, .before = @intCast(before), .after = @intCast(after) };
+                if (index < samples.len) samples[index] = .{ .elapsed = elapsed, .before = @intCast(before), .after = @intCast(after) };
             } else {
                 require(receive(buf[0..size], true) == @as(i64, @intCast(size)), 104);
                 require(std.mem.eql(u8, buf[0..size], expected[0..size]), 105);

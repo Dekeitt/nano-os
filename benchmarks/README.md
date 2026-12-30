@@ -122,6 +122,14 @@ Early v2 smoke diagnosed the FreeRTOS assertion precisely against the pinned ups
 - IA-32 acquisition fixed: upstream compresses older builds in place, so the pinned image moved from `.img` to `.img.zst`. Both official names are tried and the unchanged SHA-256 is checked on the decompressed bytes. Same OS version, no policy change; `KOLIBRI_IMAGE_MIRROR` remains as a last resort.
 
 
+### Corrección de la cola de IPC a 64 B (30-12-2026)
+
+La última ida y vuelta de cada arranque incluía el cierre del otro proceso. **Los P95, P99
+y máximos de 64 B anteriores a esta corrección no son válidos**, incluidos los que
+justificaron descartar *IRQ fast return*. Repetido sin el defecto, ese candidato tampoco
+mejora y sigue descartado. `ipc_phase` pasa a `ipc-timer-phase-v2` con 8, 16, 32 y 64 B.
+Detalle en [docs/39-ipc-tail.md](../docs/39-ipc-tail.md).
+
 ## Invitados históricos (experimental)
 
 [Campaña separada](historical/README.md) con NanoOS, Research UNIX V6, MS-DOS multitarea beta, CTSS y un adaptador local para Multics. Cargas de cálculo/memoria con checksum y tiempos de consola; no comparar cifras entre arquitecturas ni con las series de regresión existentes. Los estados de invitado quedan pendientes hasta comprobar los artifacts del workflow `nanobench-historical.yml`.
