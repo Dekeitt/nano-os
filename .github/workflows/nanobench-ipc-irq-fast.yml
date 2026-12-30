@@ -56,6 +56,16 @@ jobs:
       - name: Twelve paired independent timer-phase boots
         run: |
           python3 benchmarks/ipc_irq_fast.py campaign --rounds 12 --control "$RUNNER_TEMP/control/zig-out/bin/nano-ipc.elf" --candidate "$RUNNER_TEMP/candidate/zig-out/bin/nano-ipc.elf" --output "$RUNNER_TEMP/ipc-irq-fast.json" --logs "$RUNNER_TEMP/ipc-irq-fast-logs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every peer state and the stack canary at the fast return
+        run: |
+          for name in routes canary; do
+            mkdir "$RUNNER_TEMP/$name"
+            git archive HEAD | tar -x -C "$RUNNER_TEMP/$name"
+            flag=(); if [ "$name" = canary ]; then flag=(--corrupt); fi
+            python3 benchmarks/ipc_irq_fast.py prepare-proof "$RUNNER_TEMP/$name" "${flag[@]}"
+            (cd "$RUNNER_TEMP/$name" && zig build ipc-image)
+          done
+          python3 benchmarks/ipc_irq_fast.py proof --routes "$RUNNER_TEMP/routes/zig-out/bin/nano-ipc.elf" --canary "$RUNNER_TEMP/canary/zig-out/bin/nano-ipc.elf" --logs "$RUNNER_TEMP/ipc-irq-fast-logs" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preserve reports and validated boot logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
