@@ -43,7 +43,7 @@ menos que entre dos medidas de la misma imagen, y lo domina el anfitrión.
 
 ## Tamaño
 
-La RAM mínima sigue en 216 KiB y la imagen no gana páginas. El código nuevo no cabía en
+La RAM mínima no cambia (212 KiB en ambas versiones) y la imagen no gana páginas. El código nuevo no cabía en
 la página que quedaba: se recuperaron unos 2 KB fusionando las copias de
 `Gpu.submit` que el compilador generaba por cada tipo de orden.
 

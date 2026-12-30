@@ -220,6 +220,7 @@ docs/                         Diseño, decisiones, hitos y bitácora
 - [Decisión ADR-023: plazo GPU y backend IRQ](docs/adr/0023-gpu-wait.md).
 - [Hito 36: guardar con menos peticiones](docs/38-fewer-disk-requests.md) y [ADR 0037](docs/adr/0037-dma-page-sharing.md).
 - [Hito 37: la cola de latencia de IPC](docs/39-ipc-tail.md) y [ADR 0038](docs/adr/0038-distinct-pages-at-build.md).
+- [Hito 38: arranque, gráficos y planificador](docs/40-boot-graphics-scheduler.md) y [ADR 0039](docs/adr/0039-tiny-image.md).
 - [Hoja de ruta](docs/roadmap.md).
 - [Decisión ADR-001: AArch64, Zig y QEMU](docs/adr/0001-aarch64-zig-qemu.md).
 - [Bitácora de desarrollo](docs/bitacora.md).
