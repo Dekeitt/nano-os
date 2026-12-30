@@ -89,7 +89,7 @@ orden: los datos llegan al disco antes que las FAT.
 | Sesión completa, instrucciones | 512.924 | 508.917 |
 
 - Con la nota corta no hay mejora de tiempo, solo una lectura menos.
-- Una muestra nueva de la nota llena tardó 38 ms. Se atribuye al host, sin comprobarlo.
+- Una muestra nueva de la nota llena tardó 38 ms. Investigado después: [39](39-save-tail.md).
 - El `cp` de la shell alterna lecturas y escrituras de 256 B, así que apenas agrupa.
 
 **Descartado:**

@@ -9,7 +9,7 @@ import select
 import subprocess
 import sys
 import time
-from nanobench import compare, distribution
+from nanobench import REVISIONS, compare, distribution
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests"))
 from performance import capture, normal_command
 from boot_smoke import validate as validate_boot
@@ -135,7 +135,7 @@ def main():
     a.logs.mkdir(parents=True,exist_ok=True)
     metrics={}
     def add(key,values,unit,deterministic=False):
-        metrics[key]=dict(unit=unit,deterministic=deterministic,**distribution(values))
+        metrics[key]=dict(unit=unit,deterministic=deterministic,revision=REVISIONS.get(key,1),**distribution(values))
     raw={"scheduler":[],"ipc":[],"footprint":{},"idle":[]}
     for i in range(5):
         d,_=run_boot(a.probe,32,SCHED_MARKER,lambda data: validate_boot(data,32,True),a.logs/f"scheduler-{i}.log",accel=accel)
@@ -175,7 +175,7 @@ def main():
               qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0])
     report=dict(schema=1,system="NanoOS-kernel-campaign-v1",platform=json.dumps(host,sort_keys=True)+"/virt-8.2 cortex-a53 TCG Zig 0.15.2 ReleaseSmall",
                 commit=os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
-                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; since 2026-12-30 the peer also blocks after the last batch, so earlier roundtrip-64 tails include its exit; idle CPU is host QEMU process duty, not guest energy")
+                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; ipc/roundtrip-64 is workload r2 (the peer also blocks after the last batch) and is not comparable with r1, whose tail includes the peer exit; idle CPU is host QEMU process duty, not guest energy")
     if a.kvm:
         report.update(system="NanoOS-ARM64-KVM-kernel-v1",platform=json.dumps(hardware,sort_keys=True),limitations=report["limitations"]+"; physical ARM64 via KVM, virtual devices; not direct board boot or real-time certification")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

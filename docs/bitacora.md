@@ -878,3 +878,16 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   compilaba. Ahora compara el camino de producción con el anterior, y una prueba exige que
   siga igual que el kernel.
 - [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
+
+## El guardado de 38 ms y la referencia de IPC (30-12-2026)
+
+- Sin cambios en el kernel (`ea28ac2`). [Método, resultados y límites](39-save-tail.md).
+- **Guardar:** con el anfitrión libre, ninguno de 800 guardados pasa de 10 ms; con la CPU
+  saturada, uno tarda 41. La muestra original de 38 no guardó detalle: su causa concreta no
+  se puede demostrar.
+- **Hallazgo:** el 4 % de las notas llenas cruza un sector de FAT y hace 16 o 17 operaciones
+  en vez de 12. No se cambia.
+- **IPC de 64 B:** la métrica lleva revisión y r1 no se compara con r2. Recalculada con r2, H35
+  y H36 no se distinguen (P95 32,7 y 33,5 µs).
+- Un primer intento del programa daba por fijas las 12 operaciones y se paró en el primer
+  cruce de FAT; así se encontró.
