@@ -77,6 +77,7 @@ fn nbPing(id: u64) void {
         }
     }
     if (id == 1) output("NB PHASE DONE\n");
+    nbFarewell(id);
 }
 
 '''

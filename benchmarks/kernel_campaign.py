@@ -175,7 +175,7 @@ def main():
               qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0])
     report=dict(schema=1,system="NanoOS-kernel-campaign-v1",platform=json.dumps(host,sort_keys=True)+"/virt-8.2 cortex-a53 TCG Zig 0.15.2 ReleaseSmall",
                 commit=os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
-                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; idle CPU is host QEMU process duty, not guest energy")
+                metrics=metrics,raw=raw,limitations="instrumented vector interval excludes initial and final GPR operations/ERET; scheduler probe checks included; IPC batch average includes branch switches and validation; since 2026-12-30 the peer also blocks after the last batch, so earlier roundtrip-64 tails include its exit; idle CPU is host QEMU process duty, not guest energy")
     if a.kvm:
         report.update(system="NanoOS-ARM64-KVM-kernel-v1",platform=json.dumps(hardware,sort_keys=True),limitations=report["limitations"]+"; physical ARM64 via KVM, virtual devices; not direct board boot or real-time certification")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")

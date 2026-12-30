@@ -108,6 +108,13 @@ fn nbNumber(value: u64) void {
     }
     output(buf[i..]);
 }
+/// Not measured. Without it the peer answers the last sample and, instead of
+/// blocking in receive like in every other one, runs the rest of its program,
+/// its serial output and its exit inside that round trip.
+fn nbFarewell(id: u64) void {
+    var byte = [1]u8{0};
+    if (id == 1) require(send(2, &byte) == 1, 115) else require(receive(&byte, true) == 1, 116);
+}
 fn nbPing(id: u64) void {
     const freq = asm volatile ("mrs %[v], cntfrq_el0" : [v] "=r" (-> u64));
     if (id == 1) {
@@ -137,6 +144,7 @@ fn nbPing(id: u64) void {
             }
         }
     }
+    nbFarewell(id);
 }
 '''+anchor)
     patch(root,path,'        if (mode == 0) expect(&buffer, "done", 52);','''        if (mode == 0) {

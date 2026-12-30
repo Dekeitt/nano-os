@@ -31,13 +31,7 @@ var saved_fp: if (threads) [policy.capacity]fp.State else void = undefined;
 pub fn init() !void {
     if (!cpu.irqsMasked()) return error.IrqMustBeMasked;
     table = try policy.Table.init(@intFromPtr(&__stack_bottom), @intFromPtr(&__stack_top));
-    uart.write("SCHED: slots=");
-    uart.writeDecimal(policy.capacity);
-    uart.write(" stack_pages=");
-    uart.writeDecimal(stack_pages);
-    uart.write(" frame=");
-    uart.writeDecimal(@sizeOf(Frame));
-    uart.write("\nNANO_SCHED_READY\n");
+    uart.print("SCHED: slots=% stack_pages=% frame=%\nNANO_SCHED_READY\n", .{ policy.capacity, stack_pages, @sizeOf(Frame) });
 }
 
 pub const Entry = *const fn (usize, usize) callconv(.c) void;

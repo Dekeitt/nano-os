@@ -74,28 +74,12 @@ pub fn init(map: *const region.MemoryMap) !void {
         }
     }
 
-    uart.write("DTB: size=");
-    uart.writeDecimal(map.dtb_size);
-    uart.write(" ram_regions=");
-    uart.writeDecimal(map.ram_count);
-    uart.write(" reserved_regions=");
-    uart.writeDecimal(map.reserved_count);
-    uart.write("\nBOOTMEM: reclaim=");
-    uart.writeDecimal(if (options.reclaim_boot) 1 else 0);
-    uart.write(" pages=");
-    uart.writeDecimal(reclaimed);
-    uart.write("\n");
-    uart.write("PMM: total=");
-    uart.writeDecimal(allocator.total_pages);
-    uart.write(" reserved=");
-    uart.writeDecimal(allocator.reserved_pages);
-    uart.write(" free=");
-    uart.writeDecimal(allocator.free_pages);
-    uart.write(" bitmap=");
-    uart.writeDecimal(allocator.bitmapBytes());
-    uart.write(" capacity=");
-    uart.writeDecimal(pmm.Allocator.storageBytes());
-    uart.write("\n");
+    uart.print("DTB: size=% ram_regions=% reserved_regions=%\nBOOTMEM: reclaim=% pages=%\n", .{
+        map.dtb_size, map.ram_count, map.reserved_count, @intFromBool(options.reclaim_boot), reclaimed,
+    });
+    uart.print("PMM: total=% reserved=% free=% bitmap=% capacity=%\n", .{
+        allocator.total_pages, allocator.reserved_pages, allocator.free_pages, allocator.bitmapBytes(), pmm.Allocator.storageBytes(),
+    });
 
     if (allocator.state(dtb_base) != .reserved or
         allocator.state((end - 1) & ~(pmm.page_size - 1)) != .reserved)
@@ -157,9 +141,5 @@ pub fn probe() !void {
         if (allocator.state(addr) == .allocated) try allocator.free(addr);
     }
     if (allocator.free_pages != initial) return error.RecoveryFailed;
-    uart.write("PMM: probe_pages=");
-    uart.writeDecimal(acquired);
-    uart.write(" restored=");
-    uart.writeDecimal(allocator.free_pages);
-    uart.write("\nNANO_PMM_OK\n");
+    uart.print("PMM: probe_pages=% restored=%\nNANO_PMM_OK\n", .{ acquired, allocator.free_pages });
 }

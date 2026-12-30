@@ -186,6 +186,9 @@ pub fn onIrq(frame: *Frame) !void {
     if (slot.state != .running or frame.slot != 9 or !protocol.userOrigin(frame.spsr) or !cpu.irqsMasked())
         return error.InvalidIpcIrq;
     preemptions += 1;
+    // Nadie más puede correr: volver al mismo contexto, como tras una syscall.
+    // En Debug todo pasa por el coordinador, que audita cada vuelta.
+    if (!audit.every_time and slots[1 - id].state != .ready) return proc.checkStack();
     yieldToKernel(slot, frame, .ready);
 }
 

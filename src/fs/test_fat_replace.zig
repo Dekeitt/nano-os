@@ -200,8 +200,64 @@ test "un fallo en cualquier petición no pierde el archivo anterior" {
         try t.expect(try matches(&store, &saves, 2));
         if (!injected) break; // ya no quedan peticiones donde fallar
     }
-    try t.expectEqual(@as(usize, 14), failures); // peticiones de un guardado de 1500 B
+    try t.expectEqual(@as(usize, 11), failures); // peticiones de un guardado de 1500 B
     try t.expectEqual(@as(usize, 2), uncertain); // escribir el directorio y su FLUSH
+}
+test "peticiones de un guardado: datos agrupados y cada sector de FAT leído una vez" {
+    // Lecturas: buscar sitio, enlazar y directorio. Escrituras: los datos de siete
+    // en siete, dos FAT, directorio y dos FAT al liberar lo sustituido.
+    for ([_][3]usize{ .{ 0, 2, 3 }, .{ 13, 3, 6 }, .{ 512, 3, 6 }, .{ 3584, 3, 6 }, .{ 3585, 3, 7 }, .{ 4000, 3, 7 }, .{ 65536, 3, 24 } }) |case| {
+        var disk = try Disk.init();
+        defer disk.deinit();
+        var store = Store{ .device = &disk };
+        try store.mount();
+        try put(&store, .{ .path = "/a", .size = 700, .seed = 1 }, 256);
+        disk.logging = true;
+        const requests = disk.reads;
+        const writes = disk.writes;
+        const save = Save{ .path = "/a", .size = case[0], .seed = 2 };
+        try put(&store, save, 256);
+        try t.expectEqual(@as(usize, 2), flushCount(&disk));
+        try t.expectEqual(case[2], disk.writes - writes);
+        try t.expectEqual(case[1], disk.reads - requests - case[2] - 2);
+        try t.expectEqual(@as(?bool, true), try holds(&store, save));
+    }
+}
+test "leer otros archivos entre escrituras no pierde los sectores preparados" {
+    var disk = try Disk.init();
+    defer disk.deinit();
+    for (0..7) |i| disk.link(@intCast(100 + 9 * i), 0xfff7); // la reserva empieza en tramos cortos
+    disk.add(0, 'B', 512 * 9, &.{ 20, 21, 22, 23, 24, 25, 26, 27, 40 });
+    const other = Save{ .path = "/b.bin", .size = 512 * 9, .seed = 'B' };
+    var store = Store{ .device = &disk };
+    try store.mount();
+    const save = Save{ .path = "/a", .size = 20000, .seed = 7 };
+    // Un lector que interrumpe cada 1, 2, 3… escrituras.
+    for (1..12) |every| {
+        var table: vfs.Table = .{};
+        const fd = try store.open(&table, save.path, replace_flags);
+        var bytes: [250]u8 = undefined;
+        for (0..80) |n| {
+            for (&bytes, n * 250..) |*b, i| b.* = Disk.byte(save.seed, i);
+            try t.expectEqual(bytes.len, try store.write(&table, fd, &bytes));
+            if (n % every == 0) try t.expectEqual(@as(?bool, true), try holds(&store, other));
+        }
+        try store.close(&table, fd);
+        var fresh = Store{ .device = &disk };
+        try fresh.mount();
+        try t.expect(try matches(&fresh, &.{ other, save }, 2));
+    }
+    // Si falla la escritura que provoca el lector, el reemplazo se descarta entero.
+    var table: vfs.Table = .{};
+    const reader = try store.open(&table, other.path, 1);
+    const fd = try store.open(&table, save.path, replace_flags);
+    for (0..3) |_| _ = try store.write(&table, fd, &([_]u8{0xee} ** 256));
+    disk.fail_at = disk.reads;
+    try t.expectError(error.BlockIo, store.peekRead(&table, reader, 256));
+    disk.fail_at = std.math.maxInt(usize);
+    try t.expectError(error.Discarded, store.write(&table, fd, "x"));
+    try t.expectError(error.Discarded, store.close(&table, fd));
+    try t.expect(try matches(&store, &.{ other, save }, 2));
 }
 test "crear, reemplazar y qué se permite a la vez" {
     var disk = try Disk.init();

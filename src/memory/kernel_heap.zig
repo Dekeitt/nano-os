@@ -36,17 +36,9 @@ fn isEmpty(h: *const core.Heap) bool {
 pub fn init() !void {
     if (!isEmpty(&heap)) return error.HeapNotEmpty;
     // Arranque normal perezoso: no reserva marcos hasta su primer cliente.
-    uart.write("HEAP: header=");
-    uart.writeDecimal(core.header_bytes);
-    uart.write(" quantum=");
-    uart.writeDecimal(core.quantum);
-    uart.write(" max_request=");
-    uart.writeDecimal(core.max_request);
-    uart.write(" pages=");
-    uart.writeDecimal(heap.pages);
-    uart.write(" free=");
-    uart.writeDecimal(physical.allocator.free_pages);
-    uart.write("\nNANO_HEAP_READY\n");
+    uart.print("HEAP: header=% quantum=% max_request=% pages=% free=%\nNANO_HEAP_READY\n", .{
+        core.header_bytes, core.quantum, core.max_request, heap.pages, physical.allocator.free_pages,
+    });
 }
 
 fn fill(obj: []u8, value: u8) void {
@@ -158,15 +150,7 @@ pub fn probe() !void {
     if (!isEmpty(&heap) or !isEmpty(&other) or physical.allocator.free_pages != initial)
         return error.HeapRecoveryFailed;
 
-    uart.write("HEAP: packed=3 peak_pages=3 exhausted=");
-    uart.writeDecimal(exhausted);
-    uart.write(" restored=");
-    uart.writeDecimal(physical.allocator.free_pages);
-    uart.write(" pages=");
-    uart.writeDecimal(heap.pages + other.pages);
-    uart.write(" live=");
-    uart.writeDecimal(heap.allocations + other.allocations);
-    uart.write(" bytes=");
-    uart.writeDecimal(heap.used_bytes + other.used_bytes);
-    uart.write("\nNANO_HEAP_OK\n");
+    uart.print("HEAP: packed=3 peak_pages=3 exhausted=% restored=% pages=% live=% bytes=%\nNANO_HEAP_OK\n", .{
+        exhausted, physical.allocator.free_pages, heap.pages + other.pages, heap.allocations + other.allocations, heap.used_bytes + other.used_bytes,
+    });
 }

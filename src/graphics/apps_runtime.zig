@@ -377,23 +377,12 @@ fn reap(id: usize) !void {
     fp.reset(&slot.fp);
     reaped += 1;
     if (slot.exit == null) uart.alert();
-    uart.write("APPS: reap id=");
-    uart.writeDecimal(id + 1);
-    uart.write(" frames=");
-    uart.writeDecimal(frames);
-    uart.write(" closed=");
-    uart.writeDecimal(closed);
-    uart.write(" dropped=");
-    uart.writeDecimal(discarded);
+    uart.print("APPS: reap id=% frames=% closed=% dropped=%", .{ id + 1, frames, closed, discarded });
     if (slot.exit) |exit| {
-        uart.write(" exit=");
-        uart.writeDecimal(exit);
+        uart.print(" exit=%", .{exit});
     } else {
         faults += 1;
-        uart.write(" esr=");
-        uart.writeHex(slot.fault_esr);
-        uart.write(" far=");
-        uart.writeHex(slot.fault_far);
+        uart.print(" esr=$ far=$", .{ slot.fault_esr, slot.fault_far });
     }
     uart.write("\n");
 }
@@ -461,8 +450,7 @@ fn resumeSlot(id: usize, hardware: []const u64) !usize {
     return last;
 }
 fn logRegion(r:raster.Region) void {
-    uart.writeDecimal(r.x);uart.write(",");uart.writeDecimal(r.y);uart.write(",");
-    uart.writeDecimal(r.w);uart.write(",");uart.writeDecimal(r.h);
+    uart.print("%,%,%,%", .{ r.x, r.y, r.w, r.h });
 }
 fn present(gpu: *gpu_driver.Gpu) !u64 {
     const r = target.bounds() orelse return 0;
@@ -490,26 +478,15 @@ fn present(gpu: *gpu_driver.Gpu) !u64 {
     if (options.input_benchmark) events.presented();
     frame_num += 1;
     if(options.gpu_benchmark) {
-        uart.write("GPU FRAME seq=");uart.writeDecimal(frame_num);
-        uart.write(" batches=");uart.writeDecimal(graphics_stats.batches);
-        uart.write(" draws=");uart.writeDecimal(graphics_stats.draws);
-        uart.write(" fill_pixels=");uart.writeDecimal(graphics_stats.pixels);
-        uart.write(" raster_ticks=");uart.writeDecimal(graphics_stats.raster_ticks);
-        uart.write(" transfer_ticks=");uart.writeDecimal(graphics_stats.transfer_ticks);
-        uart.write(" flush_ticks=");uart.writeDecimal(flush_ticks);
-        uart.write(" commands=");uart.writeDecimal(gpu.commands-cmd_before);
-        uart.write(" bytes=");uart.writeDecimal(bytes);
-        uart.write(" flush_pixels=");uart.writeDecimal(@as(u64,r.w)*r.h);
-        uart.write(" regions=");
+        uart.print("GPU FRAME seq=% batches=% draws=% fill_pixels=% raster_ticks=% transfer_ticks=% flush_ticks=% commands=% bytes=% flush_pixels=% regions=", .{
+            frame_num, graphics_stats.batches, graphics_stats.draws, graphics_stats.pixels, graphics_stats.raster_ticks, graphics_stats.transfer_ticks, flush_ticks, gpu.commands-cmd_before, bytes, @as(u64,r.w)*r.h,
+        });
         for(target.regions[0..target.region_count],0..) |item,i| { if(i!=0) uart.write(";");logRegion(item); }
         uart.write("\n");
         graphics_stats=.{};
     }
     target.clear();
-    uart.write("APPS: frame=");uart.writeDecimal(frame_num);
-    uart.write(" rect=");logRegion(r);
-    uart.write(" bytes=");uart.writeDecimal(bytes);
-    uart.write("\n");
+    uart.print("APPS: frame=% rect=%,%,%,% bytes=%\n", .{ frame_num, r.x, r.y, r.w, r.h, bytes });
     return frame_num;
 }
 pub fn run(frame: *pending.Frame, gpu: *gpu_driver.Gpu, keyboard: *input.Input, mouse: *input.Input, hardware: []const u64, backing: ?*FatStore) !void {
@@ -525,13 +502,9 @@ pub fn run(frame: *pending.Frame, gpu: *gpu_driver.Gpu, keyboard: *input.Input, 
         }
     };
     if (physical.allocator.free_pages + frames != initial) return error.AppsAccounting;
-    uart.write("APPS: contexts=4 private_pages=");
-    uart.writeDecimal(frames);
-    uart.write(" mailbox=");
-    uart.writeDecimal(@sizeOf(star.Star));
-    uart.write(" free=");
-    uart.writeDecimal(physical.allocator.free_pages);
-    uart.write("\n");
+    uart.print("APPS: contexts=4 private_pages=% mailbox=% free=%\n", .{
+        frames, @sizeOf(star.Star), physical.allocator.free_pages,
+    });
     var next: usize = 0;
     var prefer_mouse = false;
     var shutdown: usize = 0;
@@ -565,34 +538,10 @@ pub fn run(frame: *pending.Frame, gpu: *gpu_driver.Gpu, keyboard: *input.Input, 
     }
     if (physical.allocator.free_pages != initial or slots[0].exit != @as(?u8,0) or frame_num == 0)
         return error.AppsResult;
-    uart.write("APPS: private_restored=");
-    uart.writeDecimal(initial);
-    uart.write(" messages=");
-    uart.writeDecimal(messages);
-    uart.write(" blocked=");
-    uart.writeDecimal(blocked);
-    uart.write(" switches=");
-    uart.writeDecimal(switches);
-    uart.write(" preemptions=");
-    uart.writeDecimal(preemptions);
-    uart.write(" denied=");
-    uart.writeDecimal(denied);
-    uart.write(" bad_ptr=");
-    uart.writeDecimal(bad_ptr);
-    uart.write(" faults=");
-    uart.writeDecimal(faults);
-    uart.write(" files=");
-    uart.writeDecimal(if (options.apps_disk) disk.vol.count else disk.count());
-    uart.write("\n");
+    uart.print("APPS: private_restored=% messages=% blocked=% switches=% preemptions=% denied=% bad_ptr=% faults=% files=%\n", .{
+        initial, messages, blocked, switches, preemptions, denied, bad_ptr, faults, if (options.apps_disk) disk.vol.count else disk.count(),
+    });
     if (options.apps_disk) {
-        uart.write("PERSIST: vfs_calls=");
-        uart.writeDecimal(fs_calls);
-        uart.write(" denied=");
-        uart.writeDecimal(fs_denied);
-        uart.write(" fault=");
-        uart.writeDecimal(fs_fault);
-        uart.write(" range=");
-        uart.writeDecimal(fs_range);
-        uart.write("\n");
+        uart.print("PERSIST: vfs_calls=% denied=% fault=% range=%\n", .{ fs_calls, fs_denied, fs_fault, fs_range });
     }
 }

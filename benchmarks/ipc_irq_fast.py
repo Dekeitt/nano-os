@@ -1,5 +1,6 @@
-"""A/B: keep the current EL0 context on a timer IRQ when the only peer is blocked.
-Experimental archives only; no production ABI or IRQ condition is changed.
+"""A/B: keep the current EL0 context on a timer IRQ when no peer is ready.
+The candidate is the production path; the control removes it from its archive,
+so every preemption goes through the coordinator as it did before.
 """
 import argparse
 import json
@@ -13,6 +14,12 @@ from instrument_kernel import patch
 from kernel_campaign import run_boot,IPC_MARKER
 from ipc_smoke import validate as validate_ipc
 
+
+FAST='    if (!audit.every_time and slots[1 - id].state != .ready) return proc.checkStack();\n'
+PRODUCTION=f'''    preemptions += 1;
+    // Nadie más puede correr: volver al mismo contexto, como tras una syscall.
+    // En Debug todo pasa por el coordinador, que audita cada vuelta.
+{FAST}    yieldToKernel(slot, frame, .ready);'''
 
 def prepare(root,candidate):
     # Both variants retain the production send and receive paths. The old
@@ -35,20 +42,15 @@ var nb_yield_count: usize = 0;''')
     preemptions += 1;
 '''
     if candidate:
-        branch+='''    // Single CPU, IRQs masked, timer already acknowledged/EOI by
-    // exceptions.zig. No other runnable peer, and no pending receive on
-    // the running slot. Its validated mappings and exception frame stay
-    // unchanged. A future send/wake or ready peer still schedules normally.
-    const other = &slots[1 - id];
-    if (!slot.pending and other.state == .blocked and other.pending) {
+        branch+='''    if (!audit.every_time and slots[1 - id].state != .ready) {
         nb_last_fast = true;
         nb_fast_count += 1;
-        return;
+        return proc.checkStack();
     }
 '''
     branch+='''    nb_yield_count += 1;
     yieldToKernel(slot, frame, .ready);'''
-    patch(root,runtime,"    preemptions += 1;\n    yieldToKernel(slot, frame, .ready);",branch)
+    patch(root,runtime,PRODUCTION,branch)
     patch(root,runtime,'    uart.write("IPC: restored=");',r'''    if (nb_fast_count + nb_yield_count != preemptions or nb_yield_count == 0) return error.BenchIrqRoute;
     uart.write("NB FAST PATH "); uart.writeDecimal(mode); uart.write(" ");
     uart.writeDecimal(nb_fast_count); uart.write(" "); uart.writeDecimal(nb_yield_count); uart.write("\n");
@@ -107,7 +109,7 @@ def campaign(a):
     metrics=summarize(pairs)
     report=dict(schema=1,workload="ipc-timer-phase-irq-fast-v1",commit=os.environ.get("GITHUB_SHA","local"),
         platform=dict(machine=platform.machine(),cpu=next((x for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")),"unknown"),qemu=subprocess.check_output(["qemu-system-aarch64","--version"],text=True).splitlines()[0]),
-        rounds=pairs,metrics=metrics,limitations="Single vCPU QEMU TCG; both use production copy paths. Candidate returns directly only when peer is blocked with pending receive. IRQ timestamp/route is most recent observation, not hardware IRQ assertion; elapsed time includes IPC and any scheduling. No samples dropped; no claim of WCET or production promotion.")
+        rounds=pairs,metrics=metrics,limitations="Single vCPU QEMU TCG; both use production copy paths. Candidate is the production path: it returns directly when the peer is not ready. IRQ timestamp/route is most recent observation, not hardware IRQ assertion; elapsed time includes IPC and any scheduling. No samples dropped; no claim of WCET.")
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
     for k,m in metrics.items():
         print(f"NB FAST {k} median_ratio={m['median_ratio']:.6f} p95_ratio={m['p95_ratio']:.6f}")

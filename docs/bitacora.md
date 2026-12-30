@@ -848,3 +848,33 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Control positivo 1 ms enmascarado: 62511 ticks verificados en cada icount. WFI/CPU-bound y control spin solo en probe: busy 4 ticks; spin 4; WFI variable, evidencia de efecto del reloj/entrega virtual. No se toca WFI de producción ni se afirma WCET. Se valida token INTID 30, cadena de CVAL y todas las fases.
 - Build 7/7, check/unit 58/58 (143/143), Python 102/102. Suite local estándar 149/159 con 9 fallos de sockets Unix QMP; alternativa local de transporte FIFO 159/159, mismos oráculos y kernel. Pendiente Actions de punta y hardware (aplazado).
 - [Método, resultados y CSV crudos](irq-gic-cntp-2026-12-30.md).
+
+## Issue #50: IPC, guardados, arranque, gráficos y planificador (30-12-2026)
+
+- Base `99cd534`. Cada experimento se comparó con ella o con el commit anterior, alternando
+  arranques y con control A/A en IPC.
+- **IPC de 64 B:** el P95 de 277 µs era del benchmark. En el último lote medía la salida del
+  compañero. Mismo kernel, benchmark corregido: 331 → 34,5 µs, e icount 117 → 52,4 µs. Las
+  series anteriores de `ipc/roundtrip-64` no son comparables con las nuevas.
+- **Preempción en IPC:** sin otro proceso listo ya no pasa por el coordinador, 449 → 251
+  instrucciones. Una primera versión que también relevaba en la IRQ se descartó: añadía 46
+  instrucciones a cada RTT normal.
+- **Guardar:** nota llena de 19 a 12 operaciones y nota corta de 12 a 11, con los mismos
+  FLUSH. La primera versión añadía una página y no arrancaba con 216 KiB; se compensó
+  compactando el diagnóstico por serie.
+- **Descartados con cifras:** GPU y disco a la vez, menos repintado y validación del marco del
+  planificador. El perfil gráfico con poca RAM ya existía.
+- Suites: 159/159 pasos y 145/145 pruebas Zig en Small y en Debug; 62 y 106 pruebas Python.
+  Escritorio completo con 216 y 224 KiB.
+- Doce errores introducidos a propósito en la escritura agrupada: once detectados. El que
+  escapó señalaba una línea sobrante, ya quitada. Una primera pasada dio doce de doce por
+  error: la caché de Zig mezclaba copias, y lo descubrió el control sin cambios.
+- La campaña entre versiones incluye el commit actual. Solo se han medido las partes de NanoOS.
+- Sin hacer: fallos de CTSS y MS-DOS en la campaña histórica, campaña con DekeOS, partes de
+  otros RTOS y placa real.
+- [CI completa](https://github.com/Dekeitt/nano-os/actions/runs/52747909653) y las cinco
+  campañas de NanoBench que lanza el push, correctas.
+- El PR sí encontró un fallo: `ipc_irq_fast.py` buscaba el código cambiado en `onIrq` y no
+  compilaba. Ahora compara el camino de producción con el anterior, y una prueba exige que
+  siga igual que el kernel.
+- [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
