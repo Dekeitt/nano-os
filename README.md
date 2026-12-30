@@ -52,6 +52,8 @@ Guardado y referencia de IPC: con el anfitrión libre ningún guardado pasa de 1
 
 Fallos de disco y campañas (hito 37): si el disco falla al guardar, el editor lo dice y el archivo queda entero. Comparativas con RTOS, DekeOS, CTSS y MS-DOS. [Hito 37](docs/40-disk-faults-and-campaigns.md).
 
+Escritorio bajo carga (hito 38): una aplicación que no se bloquea ya no deja sin teclado a las demás, guardar gasta tres peticiones menos y `zig build persistent-tiny-image` funciona con 196 KiB de RAM. [Hito 38](docs/41-desktop-under-load.md).
+
 Menos de 1 MiB (hito 33): `zig build persistent-low` abre el escritorio con 512 KiB de RAM; desde el hito 35 el mínimo es 216 KiB. [Hito 33](docs/35-under-1mib.md), [hito 35](docs/37-user-window.md).
 
 Escritorio ligero (hito 32): pinta por franjas y usa 288 KiB de RAM en total, frente a 556. Los escritorios arrancan en silencio; con `-append log` muestran el diagnóstico. [Hito 32](docs/34-light-kernel.md).

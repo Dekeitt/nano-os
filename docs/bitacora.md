@@ -910,3 +910,20 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
 - Sin hacer: integrar el arranque, los gráficos y el planificador de esa otra rama, que choca con
   `main` en 15 archivos; diseño de la issue #51 y placa real.
 - [Método, resultados y límites](40-disk-faults-and-campaigns.md).
+
+## Issue #50, tercera parte: integrar la otra rama (30-12-2026)
+
+- Base `f7f692d`. Entran a mano, en siete commits, los cambios de kernel de
+  `claude/hopeful-einstein-3v5g36`. No entran sus bancos de IPC ni su H33: `main` ya los cubre.
+- **Teclado:** una aplicación que no se bloqueaba dejaba el escritorio sin entrada. Prueba
+  nueva, que falla sin el arreglo.
+- **Disco:** guardar pasa de 9 y 10 peticiones a 6 y 7. Un archivo de 64 KiB empeora, de 27 a 31.
+- **Fallo encontrado al integrar:** un error de escritura provocado por un lector no
+  descartaba el reemplazo. Lo descubrió una prueba del hito 36.
+- **Imagen `tiny`:** sesión completa con 196 KiB. La primera medida falló porque se arrancó con
+  32 MiB; las imágenes bajas solo admiten menos de 1 MiB.
+- El P95 de guardar y el de IPC de 64 B no mejoran.
+- Suites: 182/182 pasos y 169/169 pruebas Zig en Small y en Debug; 62 y 123 pruebas Python.
+  Diecisiete errores a propósito en el disco, todos detectados.
+- Sin hacer: diseño de la issue #51 y placa real.
+- [Método, resultados y límites](41-desktop-under-load.md).

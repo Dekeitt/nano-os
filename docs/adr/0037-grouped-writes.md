@@ -2,6 +2,8 @@
 
 Estado: **aceptado**. Medidas en el [hito 36](../38-ipc-tail-grouped-saves.md).
 
+El reparto de la página lo sustituye el [ADR 0038](0038-dma-page-sharing.md); el orden y los FLUSH siguen igual.
+
 ## Contexto
 
 Un guardado escribía sus datos sector a sector y copiaba el directorio y las FAT a
