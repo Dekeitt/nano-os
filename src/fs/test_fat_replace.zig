@@ -216,7 +216,8 @@ test "un fallo en cualquier petición no pierde el archivo anterior" {
         try t.expect(try matches(&store, &saves, 2));
         if (!injected) break; // ya no quedan peticiones donde fallar
     }
-    try t.expectEqual(@as(usize, 11), failures); // peticiones de un guardado de 1500 B
+    // 1500 B sobre un archivo recién guardado: datos, dos FAT, FLUSH, directorio, FLUSH, dos FAT.
+    try t.expectEqual(@as(usize, 8), failures);
     try t.expectEqual(@as(usize, 2), uncertain); // escribir el directorio y su FLUSH
 }
 test "un fallo en cualquier petición, llegue o no al disco, con grupos, huecos, cruce de FAT y archivo nuevo" {
@@ -293,18 +294,18 @@ test "un fallo en cualquier petición, llegue o no al disco, con grupos, huecos,
             // Publicar y su FLUSH son los dos únicos fallos ambiguos.
             try t.expectEqual(@as([2]usize, if (landing == .none) .{ 1, 1 } else .{ 0, 2 }), unknown);
             try t.expectEqual(@as(usize, switch (scene) {
-                .groups => 12,
-                .holes => 38, // antes de los tramos cortos recorre la FAT del hueco defectuoso
-                .crossing => 17,
-                .created => 14, // busca entrada y limpia el fin de directorio; no libera nada
+                .groups => 9,
+                .holes => 33, // antes de los tramos cortos recorre la FAT del hueco defectuoso
+                .crossing => 15,
+                .created => 10, // busca entrada y limpia el fin de directorio; no libera nada
             }), failures);
         }
     }
 }
-test "peticiones de un guardado: datos agrupados y cada sector de FAT leído una vez" {
-    // Lecturas: buscar sitio, enlazar y directorio. Escrituras: los datos de siete
-    // en siete, dos FAT, directorio y dos FAT al liberar lo sustituido.
-    for ([_][3]usize{ .{ 0, 2, 3 }, .{ 13, 3, 6 }, .{ 512, 3, 6 }, .{ 3584, 3, 6 }, .{ 3585, 3, 7 }, .{ 4000, 3, 7 }, .{ 65536, 3, 24 } }) |case| {
+test "peticiones de un guardado: datos agrupados y tablas ya en la página" {
+    // Ninguna lectura: FAT y directorio siguen en la página desde el guardado anterior.
+    // Escrituras: los datos de cinco en cinco, dos FAT, directorio y dos FAT al liberar.
+    for ([_][3]usize{ .{ 0, 0, 3 }, .{ 13, 0, 6 }, .{ 512, 0, 6 }, .{ 2560, 0, 6 }, .{ 2561, 0, 7 }, .{ 4000, 0, 7 }, .{ 65536, 0, 31 } }) |case| {
         var disk = try Disk.init();
         defer disk.deinit();
         var store = Store{ .device = &disk };
@@ -410,7 +411,14 @@ test "abandonar o pasarse de tamaño no toca nada visible" {
     var table: vfs.Table = .{};
     const fd = try store.open(&table, "/a.bin", replace_flags);
     _ = try store.write(&table, fd, &([_]u8{1} ** 256 ++ [_]u8{2} ** 256 ++ [_]u8{3} ** 256));
+    _ = try store.write(&table, fd, &([_]u8{4} ** 256));
+    try t.expect(disk.page.waiting != 0);
     try t.expectEqual(@as(usize, 1), store.closeAll(&table)); // el proceso murió
+    // Lo que esperaba en la página tampoco sale más tarde.
+    const data = try t.allocator.dupe(Sector, disk.sectors[Disk.data_start..]);
+    defer t.allocator.free(data);
+    try disk.flush();
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(data), std.mem.sliceAsBytes(disk.sectors[Disk.data_start..]));
     try t.expectEqual(@as(?bool, true), try holds(&store, old));
     try t.expectError(error.NoSpace, put(&store, .{ .path = "/a.bin", .size = fat.max_file_bytes + 1, .seed = 9 }, 256));
     // Ignorar el error y cerrar tampoco publica un archivo recortado.
@@ -422,6 +430,26 @@ test "abandonar o pasarse de tamaño no toca nada visible" {
     try t.expectError(error.Discarded, store.close(&table, next));
     try t.expectEqual(@as(?bool, true), try holds(&store, old));
     try t.expectEqualSlices(u8, std.mem.sliceAsBytes(tables), std.mem.sliceAsBytes(disk.sectors[0..Disk.data_start]));
+}
+test "volver a montar lee el disco, no lo que quedó en memoria" {
+    var disk = try Disk.init();
+    defer disk.deinit();
+    disk.add(0, 'A', 1000, &.{ 7, 9 });
+    var store = Store{ .device = &disk };
+    try store.mount();
+    const first = Save{ .path = "/a.bin", .size = 700, .seed = 1 };
+    try put(&store, first, 256);
+    const before = try t.allocator.dupe(Sector, disk.sectors);
+    defer t.allocator.free(before);
+    try put(&store, .{ .path = "/b.bin", .size = 700, .seed = 2 }, 256);
+    @memcpy(disk.sectors, before); // otro volumen en su sitio
+    try store.mount();
+    const next = Save{ .path = "/c.bin", .size = 700, .seed = 3 };
+    try put(&store, next, 256);
+    try store.mount();
+    try t.expectEqual(@as(?bool, true), try holds(&store, first));
+    try t.expectEqual(@as(?bool, true), try holds(&store, next));
+    try t.expectEqual(@as(?bool, null), try holds(&store, .{ .path = "/b.bin", .size = 700, .seed = 2 }));
 }
 test "el sobrante del último sector se escribe a cero, sin restos de otros datos" {
     var disk = try Disk.init();

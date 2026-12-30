@@ -201,7 +201,7 @@ pub fn run() !void {
     } else |err| {
         rejected = true;
         uart.write("STORAGE: mount rejected=");
-        uart.write(error_name.of(err));
+        uart.write(error_name.of(@as(error_name.Disk, err)));
         uart.write("\n");
         if (dev.writes != 0 or dev.flushes != 0) return error.StorageRejectWrite;
     }

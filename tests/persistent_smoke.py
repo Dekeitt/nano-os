@@ -238,21 +238,23 @@ def session(kernel,memory,image,mode,iops=0,measure=False):
             end=until(rb"PERSIST: restored=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+)")
             assert int(start[1])==int(end[1])
             assert int(start[2])==(mode=="readonly")
-            # Guardar: datos (de siete en siete sectores), dos FAT, directorio y liberar
+            # Guardar: datos (de cinco en cinco sectores), dos FAT, directorio y liberar
             # en las dos FAT; dos FLUSH.
             data_writes={"write":1,"lines":1,"full":2}.get(mode)
             assert (int(end[3]),int(end[4]))==((data_writes+5,2) if data_writes else (0,0))
             # Montar son cuatro lecturas y cada nota abierta, una por cada siete sectores;
-            # guardar añade buscar sitio, la FAT (una vez, para enlazar y liberar) y el directorio.
-            assert int(end[2])=={"corrupt":4,"write":9,"lines":9,"full":10}.get(mode,5)
+            # el primer guardado añade la FAT y el directorio, que quedan en la página DMA.
+            assert int(end[2])=={"corrupt":4,"write":8,"lines":8,"full":9}.get(mode,5)
             if mode!="corrupt":
-                gpu=until(rb"APPS: dma_pages=9 initial=(\d+)")
+                # Franja y órdenes, más la página de colas.
+                dma_pages=5 if "tiny" in Path(kernel).name else 9
+                gpu=until(rb"APPS: dma_pages=%d initial=(\d+)" % dma_pages)
                 private=until(rb"APPS: contexts=4 private_pages=(\d+) mailbox=(\d+) free=(\d+)")
                 restored=until(rb"APPS: restored=(\d+)")
                 summary=until(rb"APPS: private_restored=(\d+) messages=(\d+) blocked=(\d+) switches=(\d+) preemptions=(\d+) denied=(\d+) bad_ptr=(\d+) faults=(\d+) files=(\d+)")
                 assert int(gpu[1])+1==int(start[1]) and int(restored[1])==int(gpu[1])
                 assert int(private[1])==9
-                assert int(private[3])+int(private[1])+9==int(gpu[1])
+                assert int(private[3])+int(private[1])+dma_pages==int(gpu[1])
                 assert int(summary[1])==int(private[3])+int(private[1])
                 # En IRQ el trabajo puede terminar antes del próximo tick; no
                 # exigir una preempción accidental. El reloj se prueba al salir.

@@ -146,23 +146,31 @@ pub const Gpu = struct {
     fn header(self: *const Gpu, kind: u32) Header {
         return .{ .kind = kind, .flags = 1, .fence = self.commands + 1 };
     }
-    fn submit(self: *Gpu, request: anytype, expected: u32, minimum: u32) !void {
+    /// Solo la copia depende del tipo de orden; el envío es código común.
+    inline fn submit(self: *Gpu, request: anytype, expected: u32, minimum: u32) !void {
         const length = @sizeOf(@TypeOf(request));
         comptime {
             if (length > response_offset - request_offset) @compileError("request demasiado grande");
         }
+        try self.available();
+        // Por tipo, no por bytes: la página DMA está alineada y se copia por palabras.
+        const buf: *@TypeOf(request) = @ptrFromInt(self.dma + request_offset);
+        buf.* = request;
+        try self.exchange(length, expected, minimum);
+    }
+    /// Sin una orden en vuelo: solo entonces se puede escribir en la página DMA.
+    noinline fn available(self: *Gpu) !void {
         if (!self.ready or self.read(0x70) & 0xc0 != 0) return error.GpuNotReady;
         if (options.gpu_irq) {
             if (!cpu.irqsMasked() or cpu.nano_read_current_el() != 1) return error.GpuIrqContext;
             if (irq.configChanged()) { self.ready = false; return error.GpuConfigChanged; }
         }
+        if (self.used().idx != self.avail().idx) { self.ready = false; return error.GpuOutstanding; }
+    }
+    noinline fn exchange(self: *Gpu, length: u32, expected: u32, minimum: u32) !void {
         const avail_ring = self.avail();
         const used_ring = self.used();
         const old = avail_ring.idx;
-        if (used_ring.idx != old) { self.ready = false; return error.GpuOutstanding; }
-        // Por tipo, no por bytes: la página DMA está alineada y se copia por palabras.
-        const buf: *@TypeOf(request) = @ptrFromInt(self.dma + request_offset);
-        buf.* = request;
         const response: *[response_capacity]u8 = @ptrFromInt(self.dma + response_offset);
         @memset(response, 0);
         self.desc().*[0] = .{ .addr = self.dma + request_offset, .len = length, .flags = 1, .next = 1 };
@@ -172,7 +180,7 @@ pub const Gpu = struct {
         const next = old +% 1;
         avail_ring.idx = next;
         cpu.nano_dsb();
-        const h: Header = if (@TypeOf(request) == Header) request else request.h;
+        const h: *volatile const Header = @ptrFromInt(self.dma + request_offset);
         const start = if (options.apps_disk) cpu.nano_timer_counter() else 0;
         const irq_before = if (options.gpu_irq and options.gpu_wait_benchmark) irq.count() else 0;
         const omit_notify = options.gpu_timeout_probe and h.kind == 0x105;

@@ -52,6 +52,7 @@ La placa física queda por acordar.
 | 35 Ventana propia | Aplicaciones en TTBR1 con una tabla por proceso, y datos en la página de pila | Verificado en [CI #216](https://github.com/Dekeitt/nano-os/actions/runs/52602971099), Small y Debug ([informe](37-user-window.md)) |
 | 36 Cola de IPC y guardados | Explicar el P95 de 64 B, guardar con menos operaciones y medir arranque, gráficos y planificador (issue #50) | Verificado en [CI](https://github.com/Dekeitt/nano-os/actions/runs/52747909653), Small y Debug; hardware pendiente ([informe](38-ipc-tail-grouped-saves.md)) |
 | 37 Fallos de disco y campañas | Inyectar errores en cada paso del guardado, medir la cola de IPC con carga y completar RTOS, DekeOS, CTSS y MS-DOS (issue #50) | 161/161 pasos en Small y Debug en local; hardware pendiente ([informe](40-disk-faults-and-campaigns.md)) |
+| 38 Escritorio bajo carga | Atender el teclado con una aplicación ocupada, no releer tablas al guardar e imagen de 196 KiB (issue #50) | 182/182 pasos en Small y Debug en local; hardware pendiente ([informe](41-desktop-under-load.md)) |
 
 ## Portabilidad
 

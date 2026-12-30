@@ -1,6 +1,7 @@
 //! Plan de acceso a memoria EL0, sin desreferenciar ninguna direccion.
 const std = @import("std");
 const abi = @import("abi.zig");
+const builtin = @import("builtin");
 
 pub const page_size: u64 = 4096;
 /// Lo único que EL0 puede nombrar: los 2 MiB de su tabla, al principio de la ventana.
@@ -42,6 +43,25 @@ pub fn planAccess(pages: []const Page, address: u64, length: usize, direction: D
     return result;
 }
 
+/// Ninguna página repetida. Lo exige la ventana al construirse, así que buscar una
+/// puede terminar en la primera coincidencia.
+pub fn distinct(pages: []const Page) bool {
+    for (pages, 0..) |*page, i| {
+        for (pages[0..i]) |*other| if (page.va == other.va) return false;
+    }
+    return true;
+}
+/// Desde el final: pila y datos, donde están los búferes, son las últimas.
+fn locate(pages: []const Page, base: u64) !usize {
+    var i = pages.len;
+    while (i != 0) {
+        i -= 1;
+        if (pages[i].va != base) continue;
+        if (builtin.mode == .Debug and !distinct(pages)) return error.AmbiguousPage;
+        return i;
+    }
+    return error.NotUserPage;
+}
 /// Escribe en el Plan del llamador: devolverlo por valor lo copiaría.
 pub fn planInto(result: *Plan, pages: []const Page, address: u64, length: usize, direction: Direction) !void {
     result.count = 0;
@@ -52,14 +72,7 @@ pub fn planInto(result: *Plan, pages: []const Page, address: u64, length: usize,
     var cursor = address;
     while (cursor < end) {
         const base = cursor & ~(page_size - 1);
-        var selected: ?usize = null;
-        for (pages, 0..) |*page, i| {
-            if (page.va == base) {
-                if (selected != null) return error.AmbiguousPage;
-                selected = i;
-            }
-        }
-        const index = selected orelse return error.NotUserPage;
+        const index = try locate(pages, base);
         const page = &pages[index];
         if (page.access == .none or page.pa == 0 or page.pa % page_size != 0)
             return error.NotUserPage;
@@ -124,6 +137,8 @@ test "dos paginas virtuales contiguas con PA dispersas; acceso denegado y duplic
     try t.expectError(error.NotUserPage, plan(&adjacent, va_base + 0x1ffe, 4));
     adjacent[1].va = va_base + 0x1000;
     try t.expectError(error.AmbiguousPage, plan(&adjacent, va_base + 0x1000, 1));
+    try t.expect(!distinct(&adjacent));
+    try t.expect(distinct(&example_pages) and distinct(adjacent[0..1]) and distinct(&.{}));
 }
 
 test "copy_to_user: dos páginas RW, rechazo previo de segunda RO/RX o hueco" {

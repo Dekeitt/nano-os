@@ -36,6 +36,7 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
         pub fn mount(s: *Self) !void {
             s.replacement = null;
             s.uncertain = true;
+            s.device.forget();
             try s.vol.mountConfigured(s.device, cached);
             s.uncertain = false;
         }
@@ -82,19 +83,24 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
                 s.vol.files[file].opens -|= 1;
                 return;
             }
-            defer s.replacement = null;
+            defer s.abandon();
             const r = &s.replacement.?;
             r.commit(&s.vol, s.device, &s.scratch) catch |err| {
                 s.uncertain = r.published;
                 return err;
             };
         }
+        /// Sin sectores en espera: los de un reemplazo descartado no se escriben.
+        fn abandon(s: *Self) void {
+            s.replacement = null;
+            s.device.page.waiting = 0;
+        }
         /// Fin del proceso: un reemplazo sin cerrar se abandona sin tocar el disco.
         pub fn closeAll(s: *Self, t: *Table) usize {
             var count: usize = 0;
             for (&t.handles) |*h| {
                 const file = h.file orelse continue;
-                if (file == replacing) s.replacement = null else s.vol.files[file].opens -|= 1;
+                if (file == replacing) s.abandon() else s.vol.files[file].opens -|= 1;
                 h.* = .{};
                 count += 1;
             }
@@ -105,8 +111,10 @@ pub fn StoreConfigured(comptime Device: type, comptime cached: bool) type {
             if (h.flags & 1 == 0) return error.AccessDenied;
             if (requested > s.read_buffer.len) return error.Invalid;
             if (s.uncertain) return error.VolumeUncertain;
-            // Leer usa la misma página DMA donde un reemplazo agrupa sus datos.
-            if (cached) if (s.replacement) |*r| try r.drain(&s.vol, s.device);
+            // Leer puede escribir antes lo que espera de un reemplazo: si falla, se descarta.
+            errdefer if (s.replacement) |*r| {
+                r.failed = true;
+            };
             const f = &s.vol.files[h.file.?];
             if (h.offset > f.size) return error.Corrupt;
             const length = @min(requested, f.size-h.offset);

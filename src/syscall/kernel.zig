@@ -42,7 +42,7 @@ pub const Window = struct {
         return result;
     }
 
-    pub fn initProcess(self: *Window, branch: *const paging.ProcessBranch) void {
+    pub fn initProcess(self: *Window, branch: *const paging.ProcessBranch) !void {
         self.count = branch.count;
         self.owned = true;
         self.epoch = 0;
@@ -57,6 +57,7 @@ pub const Window = struct {
                 },
             };
         }
+        if (!span.distinct(self.pages[0..self.count])) return error.AmbiguousPage;
     }
 
     /// La CPU solo toma un SVC desde EL0 si acaba de ejecutar esa página; aquí
