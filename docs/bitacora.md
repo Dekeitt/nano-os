@@ -878,3 +878,22 @@ Medido sobre `main` (`9a39523`) contando instrucciones, no tiempo.
   compilaba. Ahora compara el camino de producción con el anterior, y una prueba exige que
   siga igual que el kernel.
 - [Método, resultados y límites](38-ipc-tail-grouped-saves.md).
+
+## Issue #50, segunda parte: guardado lento, fallos de disco y campañas (30-12-2026)
+
+- Base `ea28ac2`. Sin cambios en el kernel de producción.
+- **Guardado de 38 ms:** no se ha repetido en 2.800 guardados, con y sin carga (máximo 23,9 ms).
+  Todas las peticiones recibieron su IRQ. La causa queda sin demostrar.
+- **Corrección:** la nota corta parecía más lenta que la llena porque cada arranque estrenaba
+  disco. El hito 36 lo publicó sin explicarlo.
+- **Fallos de disco:** seis errores inyectados con QEMU, en el escritorio completo con 32 MiB y
+  con 216 KiB. Las pruebas nativas nuevas detectan cuatro errores a propósito que antes
+  escapaban; los ocultaba un disco simulado que, tras fallar una vez, fallaba siempre.
+- **IPC:** benchmark versionado y línea base recalculada, sin mejora del kernel. Medido de 1 a
+  64 B y con carga; prueba del retorno rápido con el otro proceso bloqueado, listo y retirado.
+- **Campañas:** RTOS completa y DekeOS con los commits que pide la issue. CTSS y MS-DOS ya
+  terminan, con el arreglo de la rama `claude/hopeful-einstein-3v5g36`.
+- Suites: 161/161 pasos y 146/146 pruebas Zig en Small y en Debug; 62 y 123 pruebas Python.
+- Sin hacer: integrar el arranque, los gráficos y el planificador de esa otra rama, que choca con
+  `main` en 15 archivos; diseño de la issue #51 y placa real.
+- [Método, resultados y límites](39-save-tail-and-campaigns.md).
